@@ -1,0 +1,129 @@
+# 1. System Vision
+
+## 1.1 Problème
+
+Les services météo grand public produisent des prévisions **régionales** : une
+maille de quelques kilomètres, une altitude moyenne, aucun modèle du bâti ni de
+la végétation locale. Sur un site donné, l'écart réel peut être significatif et
+surtout **systématique** (biais d'exposition, d'ensoleillement, de vent).
+
+Trois conséquences pratiques :
+
+1. L'usager ne sait pas ce que vaut la prévision *à son endroit précis*.
+2. Aucune observation continue n'existe pour détecter une bascule locale
+   (averse, chute de pression, inversion thermique).
+3. Les décisions sensibles (traiter, couvrir, irriguer, lancer un événement)
+   sont prises sur une information non localisée.
+
+Le projet ne prétend pas remplacer un modèle numérique de prévision : il mesure
+le microclimat, rend l'écart visible, et teste si une prévision **très courte
+échéance** (1–3 h) entraînée sur l'historique local apporte un gain réel.
+
+## 1.2 Utilisateurs et parties prenantes
+
+| Acteur | Besoin | Interaction |
+|---|---|---|
+| Observateur / étudiant | Voir l'état actuel et l'historique du site | Dashboard |
+| Décideur local (agriculteur, organisateur) | Être prévenu d'un risque de pluie imminent | Alerte Telegram + bandeau |
+| Enseignant / évaluateur | Vérifier la chaîne complète et la rigueur méthodologique | Démo, rapport, dépôt |
+| Mainteneur (le même étudiant, plus tard) | Ajouter un capteur ou un modèle sans refonte | Architecture modulaire + specs |
+| Fournisseur de prévisions (Open-Meteo) | Consommation raisonnable de l'API | Cache et limitation de débit |
+
+## 1.3 Proposition de valeur
+
+> Une station à moins de 60 € qui rend visible le microclimat d'un site,
+> compare ce qu'elle mesure à ce que la météo annonce, et alerte quand les
+> signaux locaux convergent vers la pluie — avec une provenance des données
+> explicite à chaque étape.
+
+## 1.4 Vision en une phrase
+
+**Mesurer localement, publier de façon fiable, comparer honnêtement, prévoir à
+courte échéance et alerter sans crier au loup.**
+
+## 1.5 Objectifs et indicateurs de succès
+
+Les cibles sont fixées *a priori* pour éviter de rationaliser après coup. Une
+cible non atteinte est un résultat documenté, pas un échec caché.
+
+| # | Objectif | Indicateur | Cible v1 |
+|---|---|---|---|
+| O1 | Chaîne bout-en-bout fonctionnelle | mesure → dashboard en conditions nominales | latence p95 < 30 s, 0 perte sur 1 h de test |
+| O2 | Mesures plausibles | comparaison capteur / référence (station voisine ou thermomètre) | écart T ≤ 1,5 °C, HR ≤ 5 %, P ≤ 1,5 hPa |
+| O3 | Fiabilité de collecte | taux de créneaux attendus effectivement stockés sur 72 h | ≥ 95 % |
+| O4 | Prévision court terme utile | MAE à +3 h vs persistance (même jeu de test) | gain ≥ 15 % sur T, ≥ 20 % sur P |
+| O5 | Prévision à +1 h | MAE comparée à la persistance | non dégradée (> 0 % de gain accepté : c'est le régime où la persistance est forte) |
+| O6 | Détection pluie | précision / rappel sur événements annotés | précision ≥ 0,7 ; rappel ≥ 0,5 ; délai d'alerte ≥ 15 min avant la première mesure de pluie |
+| O7 | Bruit d'alerte | alertes non confirmées / alertes émises | ≤ 20 % |
+| O8 | Coût | nomenclature matérielle | ≤ 60 € (hors carte de développement fournie) |
+| O9 | Services | dépendances payantes | 0 € (Open-Meteo, Telegram, Docker, SQLite) |
+| O10 | Traçabilité | part des mesures étiquetées `src` et des métriques séparées sim/réel | 100 % |
+
+**Formulation honnête de O4/O5.** À +1 h, la persistance (`T(t+1h) = T(t)`) est
+un baseline difficile à battre sur une variable lente. Le gain attendu se situe
+à +2 h et +3 h, et surtout sur la **pression**, dont la tendance est
+physiquement informative. Le rapport doit présenter le *skill score* par horizon,
+pas une moyenne unique qui masquerait ce fait.
+
+## 1.6 Périmètre de la vision (et non-objectifs)
+
+Dans la vision v1 : observation locale continue, transport fiable, stockage
+historique, supervision, comparaison avec l'API, prévision statistique 1–3 h,
+alerte pluie avec anti-rebond, mode simulation assumé.
+
+Hors vision v1, explicitement :
+
+- prévision déterministe par modèle physique (pas de modèle numérique maison) ;
+- prévision au-delà de 3 h ou de type « demain il pleut » ;
+- étalonnage métrologique certifié des capteurs ;
+- haute disponibilité multi-sites, redondance, SLA ;
+- application mobile native ;
+- pilotage d'actionneurs (la station observe, elle n'agit pas).
+
+## 1.7 Hypothèses
+
+| # | Hypothèse | Si elle est fausse |
+|---|---|---|
+| H1 | Un ESP32 + DHT22 + BMP280 + capteur de pluie + LDR sont disponibles (école ou achat ≤ 60 €) | Mode Wokwi + rejeu simulé ; la chaîne logicielle reste démontrable (ADR-0007) |
+| H2 | Le broker et la base tournent sur un poste ou un Raspberry Pi accessible en Wi-Fi local | Déploiement sur le poste de développement, même code |
+| H3 | 3 semaines produisent ≥ 7 jours de données utiles | Seuils ML (`ML_MIN_DAYS`) paramétrables ; entraînement sur données simulées *clairement étiquetées* |
+| H4 | Open-Meteo reste gratuit et sans clé | Connecteur abstrait : substitution d'un autre fournisseur sans impact sur le reste (ADR-0005) |
+| H5 | L'utilisateur peut exposer un webhook sortant (Telegram) | Alerte visible dans le dashboard + journal, notification optionnelle |
+
+## 1.8 Risques majeurs
+
+| Risque | Impact | Probabilité | Mitigation |
+|---|---|---|---|
+| Matériel indisponible ou défaillant | Pas de mesures réelles | Moyenne | Wokwi + générateur de séries réalistes dès la semaine 1 ; `src=sim` |
+| Données insuffisantes pour entraîner | Modèle sans valeur | Élevée | Baselines d'abord ; rapport de skill honnête ; apprentissage sur delta, features physiques |
+| Dérive du périmètre (dashboard « joli » avant que ça marche) | Retard sur le cœur | Moyenne | Roadmap en tranches verticales, dashboard minimal en I1 |
+| Fuite de secrets dans le dépôt | Faute éliminatoire | Faible | `.env`/`secrets.h` ignorés, contrôle avant rendu, ADR-0009 |
+| Confusion simulation / réel dans le rapport | Perte de crédibilité | Moyenne | Champ `src` obligatoire, badge UI, métriques séparées (ADR-0008) |
+| Capteur de pluie à sortie binaire mal exploité | Fausses alertes | Moyenne | Utiliser aussi la tendance de pression et l'écart de point de rosée ; hystérésis (ADR-0010) |
+
+## 1.9 Critères de réussite de la démonstration
+
+1. Une mesure publiée par l'ESP32 (ou Wokwi) apparaît dans le dashboard en
+   moins de 30 s, avec sa provenance affichée.
+2. L'historique de 72 h s'affiche et les agrégats répondent en moins d'une
+   seconde.
+3. La courbe des prévisions Open-Meteo est superposée aux mesures, et l'écart
+   (biais local) est lisible.
+4. Une prévision locale à +3 h est affichée avec son intervalle ou son erreur
+   de validation, comparée à la persistance.
+5. Une alerte pluie se déclenche sur un scénario de test reproductible, et une
+   situation stable ne la déclenche pas (test anti-faux-positif).
+6. Le rapport distingue explicitement mesures réelles et données simulées.
+
+## 1.10 Glossaire
+
+| Terme | Définition |
+|---|---|
+| Microclimat | Conditions locales d'un site, distinctes de la moyenne régionale |
+| Pression MSL | Pression ramenée au niveau de la mer, comparable entre sites et avec l'API |
+| Point de rosée | Température à laquelle l'air devient saturé ; l'écart `T − Td` mesure la marge avant condensation |
+| Persistance | Baseline de prévision : « demain = aujourd'hui » (`x(t+h) = x(t)`) |
+| Skill score | Gain relatif d'un modèle sur un baseline : `1 − MAE_modèle / MAE_baseline` |
+| QoS 1 | MQTT : livraison au moins une fois (doublons possibles, à dédupliquer) |
+| LWT | Last Will and Testament MQTT : message publié par le broker si le client tombe |
+| Tranche verticale | Incrément qui traverse toutes les couches pour une fonctionnalité minimale |

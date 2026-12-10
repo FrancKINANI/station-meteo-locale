@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://station-meteo-locale/contracts/telemetry-v1.json",
+  "title": "Télémétrie station météo v1",
+  "description": "Message publié par l'ESP32 sur meteo/{station_id}/measurements. Champs inconnus tolérés (forward compat), champs requis stricts.",
+  "type": "object",
+  "required": ["schema_version", "station_id", "seq", "ts_utc", "src", "measurements"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "station_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "seq": { "type": "integer", "minimum": 0 },
+    "ts_utc": {
+      "type": "string",
+      "description": "Horodatage de mesure, ISO 8601 UTC, résolution seconde",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "ts_uptime_ms": { "type": "integer", "minimum": 0 },
+    "src": {
+      "type": "string",
+      "enum": ["real", "sim"],
+      "description": "Provenance : mesure physique ou simulation. Jamais déduite, toujours déclarée (ADR-0008)."
+    },
+    "fw": { "type": "string", "maxLength": 20 },
+    "measurements": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "temperature_c": { "type": ["number", "null"], "minimum": -40, "maximum": 60 },
+        "humidity_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "pressure_hpa": {
+          "type": ["number", "null"],
+          "minimum": 300,
+          "maximum": 1100,
+          "description": "Pression ABSOLUE au niveau du capteur (ADR-0012)"
+        },
+        "lux": { "type": ["number", "null"], "minimum": 0, "maximum": 200000 },
+        "rain_mm": { "type": ["number", "null"], "minimum": 0 },
+        "rain_detected": { "type": ["boolean", "null"] }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rssi_dbm": { "type": ["integer", "null"], "minimum": -120, "maximum": 0 },
+        "read_errors": { "type": "integer", "minimum": 0 },
+        "sensor_status": {
+          "type": "string",
+          "enum": ["ok", "partial", "error"]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Données et artefacts
+data/*
+!data/.gitkeep
+models/*
+!models/.gitkeep
+ml/models/artifacts/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Secrets
+.env
+deploy/mosquitto/passwd
+firmware/include/secrets.h
+
+# Plateforme / build
+.firmware/
+.pio/
+firmware/.pio/
+firmware/build/
+
+# OS / éditeurs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

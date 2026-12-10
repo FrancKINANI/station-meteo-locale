@@ -1,0 +1,105 @@
+# 2. System Scope & Capabilities
+
+Périmètre exécutable du système, découpé en **capacités** vérifiables. Une
+capacité est retenue si elle est (a) nécessaire à la démonstration de la chaîne
+IoT, (b) réalisable en 3 semaines, (c) testable sans interprétation.
+
+Priorisation MoSCoW : **M** = indispensable à la v1, **S** = attendu si le temps
+le permet, **C** = confort, **W** = explicitement écarté (avec raison).
+
+## 2.1 Carte des capacités
+
+```
+                ┌───────────────────────── Exploitation (transverse) ─────────────────────────┐
+                │ CAP-09 Config, observabilité, sécurité, reproductibilité (MOD-9)             │
+                └──────────────────────────────────────────────────────────────────────────────┘
+   CAP-01 Acquisition ──► CAP-02 Connectivité ──► CAP-03 Stockage ──► CAP-04 Supervision
+        (MOD-1)               (MOD-1/3)              (MOD-4)            (MOD-5/6)
+                                   ▲                                         │
+   CAP-08 Simulation ──────────────┘                                         ▼
+        (MOD-2)                                                    CAP-05 Comparaison externe
+                                                                          (MOD-5)
+                                                                             │
+                                                              CAP-06 Prévision locale (MOD-7)
+                                                                             │
+                                                                    CAP-07 Alerte (MOD-8)
+```
+
+## 2.2 Capacités détaillées
+
+| ID | Capacité | Description | Prio | Version | Module | Critère d'acceptation (haut niveau) |
+|---|---|---|---|---|---|---|
+| CAP-01 | Acquisition environnementale | Lire T, HR, P, luminosité, pluie ; horodater ; signaler les erreurs de lecture sans perdre le message | M | v1 | MOD-1 | Un message valide au schéma `contracts/telemetry-v1.schema.json` est publié toutes les 60 s, y compris avec un capteur en panne (champ `null` + `quality`) |
+| CAP-02 | Connectivité et transmission | Publier en MQTT QoS 1, se reconnecter, tamponner en cas de coupure réseau, publier un état en ligne/hors ligne | M | v1 | MOD-1, MOD-3 | Coupure Wi-Fi de 5 min → aucune mesure perdue après reconnexion (`seq` continu, doublons dédupliqués) |
+| CAP-03 | Stockage historique | Persister observations, prévisions externes, prévisions locales et alertes de façon idempotente | M | v1 | MOD-4 | Rejeu du même message 3 fois → une seule ligne ; requête d'agrégat 72 h < 1 s |
+| CAP-04 | Supervision temps réel et historique | Dashboard : valeurs actuelles, courbes, plage temporelle, agrégats, état de la station, provenance | M | v1 | MOD-5, MOD-6 | Page unique sans erreur, données ≤ 30 s, badge `sim`/`real` visible |
+| CAP-05 | Comparaison avec prévision externe | Récupérer Open-Meteo (cache 30 min), aligner temporellement, afficher l'écart local/API | M | v1 | MOD-5 | Courbes superposées + biais calculé sur la dernière heure |
+| CAP-06 | Prévision locale 1–3 h | Entraîner et servir une prévision de T et P à +1/+2/+3 h, avec métriques vs persistance | M | v1 | MOD-7 | MAE et skill score affichés par horizon ; refus de servir un modèle non validé |
+| CAP-07 | Détection et alerte pluie | Classer un risque de pluie (règles + tendance de pression), alerter avec anti-rebond et acquittement | M | v1 | MOD-8 | Scénario pluie → 1 alerte en ≤ 5 min ; scénario stable → 0 alerte sur 1 h (test rejouable) |
+| CAP-08 | Simulation et rejeu | Générer un historique réaliste et rejouer des scénarios dans le broker, tout marqué `sim` | M | v1 | MOD-2 | `make sim` produit 3 semaines cohérentes (cycles jour/nuit, fronts) en < 60 s |
+| CAP-09 | Exploitabilité | Configuration par `.env`, logs structurés, migrations de schéma, tests, démarrage en une commande | M | v1 | MOD-9 | `make setup && make up && make db` puis `make test` vert sur machine vierge |
+| CAP-10 | Accès local direct (HTTP) | Endpoint HTTP JSON sur l'ESP32 (diagnostic, secours si broker indisponible) | S | v1.x | MOD-1 | `curl http://<ip>/api/v1/latest` renvoie le dernier message valide |
+| CAP-11 | Étalonnage et détection de panne capteur | Offsets configurables par capteur, alerte « données manquantes / aberrantes » | S | v1.x | MOD-1, MOD-8 | Débrancher un capteur → alerte `sensor_fault` et non une valeur aberrante silencieuse |
+| CAP-12 | Corrections de biais apprises | Apprendre l'écart API↔local par créneau horaire et l'appliquer aux prévisions externes | S | v1.x | MOD-7 | Biais résiduel après correction < biais brut sur le jeu de validation |
+| CAP-13 | Économie d'énergie | Veille profonde entre mesures, mesure de l'autonomie | C | v2 | MOD-1 | Autonomie estimée documentée ; pas de perte de message au réveil |
+| CAP-14 | Multi-station | Plusieurs stations, comparaison spatiale | C | v2 | MOD-4/5 | Schéma et topics déjà paramétrés par `station_id` |
+| CAP-15 | Anémomètre, UV | Nouvelles grandeurs sans refonte | C | v2 | MOD-1 | Ajout d'un capteur = payload + colonne `extra` + carte UI, sans toucher à l'ingestion |
+
+### Capacités écartées (W) et raisons
+
+| Capacité | Raison |
+|---|---|
+| Application mobile native | Aucune valeur ajoutée de démonstration pour 3 semaines ; le dashboard est responsive |
+| Contrôle d'actionneurs (arrosage, chauffage) | Change la nature du produit et introduit des risques de sécurité inutiles |
+| Modèle numérique de prévision (WRF…) | Coût de calcul et de compétence hors périmètre ; on mesure et on compare, on ne remplace pas Météo-France |
+| Authentification multi-utilisateurs | Un seul opérateur, réseau local ; l'API est en lecture seule (ADR-0009) |
+| Base distribuée (Kafka, cluster) | Un site, ~1 500 points/jour : complexité sans bénéfice mesurable |
+
+## 2.3 Cas d'utilisation
+
+| ID | Cas | Acteur | Scénario nominal | Échec traité |
+|---|---|---|---|---|
+| UC-01 | Consulter l'état du site | Observateur | Ouvre le dashboard, voit T/HR/P/lux/pluie de la dernière minute, la tendance 3 h et la provenance | Donnée > 5 min → badge « hors ligne », dernière valeur conservée avec son horodatage |
+| UC-02 | Explorer l'historique | Observateur | Choisit 1 h / 24 h / 7 j, voit les courbes et les min/max | Plage vide → message explicite, pas de graphique trompeur |
+| UC-03 | Comparer à la prévision officielle | Observateur | Superpose API et mesures, lit le biais | API indisponible → dernière prévision avec âge affiché |
+| UC-04 | Consulter la prévision locale | Observateur | Voit T et P à +1/+2/+3 h, l'erreur de validation et le statut du modèle | Modèle absent/périmé → « non disponible » + raison |
+| UC-05 | Recevoir une alerte pluie | Décideur | Reçoit un message Telegram avec niveau, horodatage, justification (règles déclenchées) | Telegram indisponible → alerte persistée et visible au dashboard |
+| UC-06 | Acquitter une alerte | Décideur | Marque l'alerte comme vue, elle ne se répète plus pendant le cooldown | Double acquittement → idempotent |
+| UC-07 | Rejouer un scénario | Développeur / évaluateur | Lance `make sim`, choisit un scénario (front, nuit claire, canicule), observe la réaction | Données rejouées toujours `sim`, jamais mélangées aux mesures réelles dans les métriques |
+| UC-08 | Diagnostiquer une panne | Mainteneur | Consulte `/health`, les logs, les événements système, l'état du broker | Panne broker → message d'erreur actionnable, pas de trace brute |
+
+## 2.4 Contrats de périmètre
+
+**Entrées du système** : mesures physiques (ou simulées) ; prévisions Open-Meteo ;
+configuration ; commandes opérateur (`cmd` MQTT) limitées à intervalle/redémarrage.
+
+**Sorties** : flux MQTT normalisé ; base de données ; API REST en lecture ;
+dashboard ; notifications d'alerte.
+
+**Interdits de conception** (garde-fous) :
+1. Aucun secret versionné.
+2. Aucune donnée non étiquetée `real`/`sim`.
+3. Aucune écriture en base sans validation de schéma.
+4. Aucune alerte sans justification stockée (règles et valeurs déclenchées).
+5. Aucun service payant ou nécessitant une clé API.
+
+## 2.5 Couverture du sujet académique
+
+| Exigence du sujet (fiche 15) | Capacité | Statut |
+|---|---|---|
+| Mesurer T, HR, P, luminosité, pluie | CAP-01 | v1 |
+| Publier en continu | CAP-02 | v1 |
+| Comparer avec une API de prévision | CAP-05 | v1 |
+| Alerte de pluie | CAP-07 | v1 |
+| HTTP vers plateforme ou MQTT | CAP-02 (+CAP-10 en secours) | v1 |
+| Point d'accès JSON local | CAP-10 | v1.x |
+| Veille profonde / autonomie | CAP-13 | v2 (documenté, non bloquant) |
+| Prévision T et P à 1–3 h | CAP-06 | v1 |
+| Classification pluie par tendance de pression | CAP-07 | v1 |
+| Correction de biais API↔local | CAP-12 | v1.x |
+| API publique en lecture seule, débit limité | CAP-09 | v1 |
+| Aucun secret dans le code publié | CAP-09 | v1 |
+
+Les éléments `v1.x` et `v2` sont planifiés dans la roadmap (document 4) et
+peuvent être abandonnés sans casser la démonstration. C'est un choix : la
+démonstration doit tenir sur la chaîne principale, pas sur les extensions.

@@ -1,0 +1,407 @@
+# 3. System Architecture
+
+## 3.1 Drivers architecturaux
+
+L'architecture est contrainte par des exigences de qualité (QA), pas par la
+beauté du diagramme. Chaque décision des ADR répond à un de ces drivers.
+
+| ID | Driver | Mesure | Conséquence architecturale |
+|---|---|---|---|
+| QA-1 | Extensibilité capteurs | Ajouter une grandeur en < 1 h, sans modifier l'ingestion | Payload tolérant (`extra`), colonne JSON, contrat versionné |
+| QA-2 | Fiabilité de collecte | 0 perte sur coupure réseau de 5 min, ≥ 95 % de couverture 72 h | Tampon NVS côté ESP32, QoS 1, insertion idempotente |
+| QA-3 | Latence | p95 capteur → dashboard < 30 s | Ingestion en continu, pas de batch, cache dashboard 5 s |
+| QA-4 | Coût et autonomie de décision | 0 € de service, ≤ 60 € de BOM | SQLite, Open-Meteo, Streamlit, MQTT |
+| QA-5 | Traçabilité | 100 % des mesures étiquetées, métriques séparées | Champ `src` obligatoire, badge UI, filtres ML |
+| QA-6 | Exploitabilité | Démarrage en 3 commandes, sauvegarde = copie de fichier | Un dépôt, un venv, un docker-compose minimal |
+| QA-7 | Testabilité sans matériel | Chaîne complète démontrable hors station | Simulateur de bout en bout + rejeu MQTT |
+| QA-8 | Sécurité minimale crédible | Aucun secret publié, aucun port exposé publiquement | Auth broker, ACL, API lecture seule, réseau local |
+
+## 3.2 Niveau 1 — Contexte
+
+```mermaid
+flowchart LR
+    U["Observateur / décideur local"] -->|"consulte"| SYS["Station météo locale<br/>intelligente"]
+    DEV["Mainteneur / évaluateur"] -->|"configure, rejoue, évalue"| SYS
+    ENV["Environnement du site<br/>(air, lumière, pluie)"] -->|"grandeurs physiques"| SYS
+    WX["Open-Meteo<br/>(prévisions régionales)"] -->|"JSON horaire"| SYS
+    SYS -->|"alertes pluie"| TG["Telegram"]
+    SYS -->|"mesures, prévisions, alertes"| U
+```
+
+Frontières : le système possède l'acquisition, le transport, le stockage,
+l'analyse et la présentation. Il **ne possède pas** la prévision régionale
+(fournie) et **n'agit pas** sur le monde physique.
+
+## 3.3 Niveau 2 — Conteneurs
+
+```mermaid
+flowchart TB
+    subgraph EDGE["Bord (site)"]
+        FW["MOD-1 Firmware ESP32<br/>Arduino C++<br/>capteurs + tampon NVS"]
+        WOK["Wokwi / simulateur<br/>MOD-2"]
+    end
+
+    subgraph PLATFORM["Plateforme (poste local ou Raspberry Pi)"]
+        BRK["Broker Mosquitto<br/>auth + ACL"]
+        ING["MOD-3 Worker d'ingestion<br/>MQTT → validation → DB"]
+        DB[("MOD-4 SQLite<br/>observations, prévisions, alertes")]
+        API["MOD-5 API FastAPI<br/>lecture + connecteurs"]
+        DASH["MOD-6 Dashboard<br/>Streamlit"]
+        ML["MOD-7 Prévision locale<br/>entraînement + service"]
+        ALR["MOD-8 Moteur d'alertes<br/>règles + état"]
+    end
+
+    FW -->|"MQTT QoS1<br/>telemetry v1"| BRK
+    WOK -->|"MQTT QoS1 sim"| BRK
+    BRK -->|"abonnement"| ING
+    ING -->|"INSERT idempotent"| DB
+    API -->|"SELECT / agrégats"| DB
+    API -->|"HTTPS"| WX["Open-Meteo"]
+    ML -->|"features"| DB
+    ML -->|"artefacts + scores"| DB
+    ALR -->|"lit mesures + prévisions"| DB
+    ALR -->|"notifie"| TG["Telegram"]
+    DASH -->|"HTTP JSON"| API
+    BRK -->|"alerte broker"| ALR
+```
+
+Points d'architecture :
+
+- **Le dashboard ne parle jamais directement à la base** : un seul chemin de
+  lecture, testable, avec une API documentée. Cela évite deux modèles de données.
+- **L'alerte vit côté plateforme**, pas dans le firmware : les règles évoluent
+  sans reflasher, et l'historique est disponible.
+- **L'ingestion et l'API sont deux processus** partageant `services/common`
+  (modèles SQLAlchemy, config, validation). Un crash d'API n'arrête pas la
+  collecte.
+
+## 3.4 Niveau 3 — Composants internes
+
+### Worker d'ingestion (MOD-3)
+
+```mermaid
+flowchart LR
+    B["mqtt client<br/>paho, reconnexion auto"] --> V["Validator<br/>jsonschema v1 + plages"]
+    V -->|invalide| DLQ["journal + compteur<br/>(pas de perte silencieuse)"]
+    V -->|valide| N["Normalizer<br/>UTC, pression MSL, arrondis"]
+    N --> W["Repository<br/>INSERT ON CONFLICT DO NOTHING"]
+    W --> D[("SQLite WAL")]
+    N --> E["Event emitter<br/>health, gap, sensor_fault"]
+    E --> D
+```
+
+Détails qui comptent :
+
+- **Idempotence** : clé unique `(station_id, ts_utc, src)`. QoS 1 livre au moins
+  une fois ; le doublon est éliminé en base, pas en mémoire.
+- **Normalisation de la pression** : le capteur publie la pression absolue ; la
+  plateforme calcule `pressure_msl_hpa` à partir de `STATION_ALTITUDE_M`
+  (ADR-0012). Sans cela, toute comparaison avec Open-Meteo est fausse.
+- **Horloge** : `ts_utc` vient de l'appareil (NTP). Si l'écart avec l'horodatage
+  serveur dépasse ±120 s, la mesure est stockée mais marquée `clock_skew` et
+  `received_at` fait foi pour l'affichage (ADR-0011).
+- **Tampon de reconnexion** : à la reconnexion, l'ESP32 vide sa file NVS ; les
+  messages arrivent avec des `ts_utc` anciens. L'ingestion accepte le retard,
+  le dashboard ne les affiche pas comme « maintenant ».
+
+### API (MOD-5)
+
+| Composant | Rôle | Dépendance |
+|---|---|---|
+| `routers/observations` | Séries, dernière valeur, agrégats | Repository |
+| `routers/forecast` | Prévisions locales servies | Registry de modèles |
+| `routers/external` | Prévisions Open-Meteo stockées | Connecteur + cache |
+| `routers/alerts` | Liste, acquittement | Moteur d'alertes |
+| `routers/health` | Broker, DB, âge de la dernière mesure, modèles | Tous |
+| `connectors/open_meteo` | Fetch, mapping des codes météo, retry | httpx |
+| `scheduler` | Rafraîchissement API (30 min), entraînement (nuit) | APScheduler ou thread simple |
+
+L'API est **en lecture** pour les données ; seules exceptions : `POST
+/alerts/{id}/ack` et les déclencheurs internes d'entraînement. Pas d'écriture
+d'observation via REST en v1 : une seule voie d'écriture (MQTT → ingestion),
+donc un seul contrat à défendre.
+
+### Prévision locale (MOD-7)
+
+```mermaid
+flowchart LR
+    D[("observations")] --> F["Dataset builder<br/>fenêtres glissantes, deltas"]
+    X[("prévisions externes")] --> F
+    F --> T["Séparation temporelle<br/>train / validation / test<br/>walk-forward"]
+    T --> B1["Baseline persistance"]
+    T --> B2["Ridge"]
+    T --> B3["HistGradientBoosting"]
+    B1 --> EV["Évaluation<br/>MAE, RMSE, biais,<br/>skill score, Brier"]
+    B2 --> EV
+    B3 --> EV
+    EV --> REG["Registry<br/>artefact + metadata JSON<br/>+ métriques par horizon"]
+    REG --> API
+```
+
+Règle de service : un modèle n'est servi que si son artefact existe, que son
+jeu d'entraînement est suffisant (`ML_MIN_DAYS`, couverture) et que son erreur
+de validation est meilleure que la persistance à l'horizon demandé ; sinon
+l'API répond `available: false` avec la raison.
+
+## 3.5 Flux — séquences
+
+### Mesure → dashboard
+
+```mermaid
+sequenceDiagram
+    participant S as ESP32
+    participant B as Mosquitto
+    participant I as Ingestion
+    participant D as SQLite
+    participant A as API
+    participant U as Dashboard
+
+    S->>S: lecture capteurs (60 s)
+    S->>S: horodatage NTP UTC
+    S->>B: PUBLISH meteo/st/measurements QoS1
+    B->>I: message
+    I->>I: validation + normalisation MSL
+    I->>D: INSERT ... ON CONFLICT DO NOTHING
+    U->>A: GET /observations/latest (5 s)
+    A->>D: SELECT dernière mesure
+    A-->>U: JSON + provenance
+```
+
+### Coupure réseau et reprise
+
+```mermaid
+sequenceDiagram
+    participant S as ESP32
+    participant B as Mosquitto
+    participant I as Ingestion
+    S->>B: connexion perdue
+    S->>S: tampon NVS (max 500 mesures)
+    S->>B: reconnexion
+    S->>B: PUBLISH messages tamponnés (seq croissants)
+    B->>I: rafale
+    I->>I: déduplication par (station, ts, src)
+    I-->>I: événement gap si seq discontinu
+```
+
+### Prévision et alerte
+
+```mermaid
+sequenceDiagram
+    participant C as Scheduler
+    participant X as Open-Meteo
+    participant A as API
+    participant M as ML
+    participant E as Alertes
+    participant T as Telegram
+
+    C->>X: GET forecast (30 min)
+    X-->>C: JSON horaire
+    C->>A: stockage prévisions externes
+    C->>M: entraînement/inférence (nuit + horaire)
+    M->>M: features → modèle → prévision +3 h
+    M->>A: prévisions locales + scores
+    E->>A: lit mesures + prévisions
+    E->>E: évalue règles, hystérésis, cooldown
+    alt risque confirmé
+        E->>T: notification (niveau, justification)
+    end
+```
+
+## 3.6 Contrats
+
+### 3.6.1 MQTT
+
+| Topic | Direction | QoS | Retained | Charge |
+|---|---|---|---|---|
+| `meteo/{station_id}/measurements` | station → plateforme | 1 | non | `telemetry-v1` |
+| `meteo/{station_id}/status` | station → plateforme | 1 | oui | `{"online":true,"fw":"0.1.0","ip":"…"}` (LWT `online:false`) |
+| `meteo/{station_id}/cmd` | plateforme → station | 1 | non | `{"action":"set_interval","value_s":30}` |
+
+Règles : `station_id` en `[a-z0-9-]{1,32}` ; un message > 4 Ko est rejeté
+(loggé) ; `schema_version` inconnu → rejet loggé, jamais d'insertion partielle.
+
+Contrat de charge utile (extrait ; source de vérité :
+`contracts/telemetry-v1.schema.json`) :
+
+```json
+{
+  "schema_version": 1,
+  "station_id": "st-meteo-01",
+  "seq": 4211,
+  "ts_utc": "2026-12-10T11:02:03Z",
+  "ts_uptime_ms": 3723000,
+  "src": "real",
+  "fw": "0.1.0",
+  "measurements": {
+    "temperature_c": 4.2, "humidity_pct": 87.5,
+    "pressure_hpa": 1008.3, "lux": 1520,
+    "rain_mm": 0.0, "rain_detected": false
+  },
+  "quality": {"rssi_dbm": -62, "read_errors": 0, "sensor_status": "ok"}
+}
+```
+
+### 3.6.2 HTTP (API locale, v1)
+
+| Méthode | Route | Réponse | Notes |
+|---|---|---|---|
+| GET | `/health` | état broker, DB, âge dernière mesure, modèles | utilisé par le dashboard et le diagnostic |
+| GET | `/api/v1/observations/latest?station_id=` | dernière mesure + `age_s` | 404 si aucune |
+| GET | `/api/v1/observations?from=&to=&agg=raw\|5m\|1h&src=` | série | plafond 10 000 points, `src` filtrable |
+| GET | `/api/v1/observations/stats?window=24h` | min/max/moy, couverture, trous | base du panneau « qualité » |
+| GET | `/api/v1/external/forecast?hours=12` | prévision stockée + `age_s` | jamais d'appel réseau synchrone |
+| GET | `/api/v1/local/forecast?horizons=1,2,3` | prévisions + métriques + `available` | refus explicite si modèle absent |
+| GET | `/api/v1/comparison?hours=6` | mesures vs API alignées + biais | calcul serveur, pas dans le dashboard |
+| GET | `/api/v1/alerts?state=active` | alertes + justification | |
+| POST | `/api/v1/alerts/{id}/ack` | 204 | idempotent |
+
+Contraintes transverses : lecture seule, pas de CORS public, rate limit simple
+(token bucket par IP), erreurs au format `{"error": {"code","message"}}`.
+
+### 3.6.3 Modèle de données
+
+```sql
+CREATE TABLE stations (
+  id TEXT PRIMARY KEY, name TEXT, lat REAL, lon REAL,
+  altitude_m REAL NOT NULL, timezone TEXT NOT NULL, created_at TEXT NOT NULL
+);
+
+CREATE TABLE observations (
+  id INTEGER PRIMARY KEY,
+  station_id TEXT NOT NULL REFERENCES stations(id),
+  ts_utc TEXT NOT NULL,                -- ISO 8601 UTC, résolution minute
+  received_at TEXT NOT NULL,           -- horodatage serveur
+  src TEXT NOT NULL CHECK (src IN ('real','sim')),
+  temperature_c REAL, humidity_pct REAL,
+  pressure_hpa REAL,                   -- absolue (capteur)
+  pressure_msl_hpa REAL,               -- dérivée (altitude)
+  lux REAL, rain_mm REAL, rain_detected INTEGER,
+  rssi_dbm INTEGER, quality_flags TEXT, -- CSV: null_sensor, clock_skew…
+  raw_json TEXT NOT NULL,
+  UNIQUE (station_id, ts_utc, src)
+);
+CREATE INDEX idx_obs_ts ON observations (station_id, ts_utc);
+
+CREATE TABLE external_forecasts (
+  id INTEGER PRIMARY KEY,
+  station_id TEXT NOT NULL, source TEXT NOT NULL,  -- 'open-meteo'
+  fetched_at TEXT NOT NULL, valid_at TEXT NOT NULL,
+  temperature_c REAL, humidity_pct REAL, pressure_msl_hpa REAL,
+  precip_mm REAL, precip_prob_pct REAL, weather_code INTEGER,
+  UNIQUE (station_id, source, fetched_at, valid_at)
+);
+
+CREATE TABLE local_forecasts (
+  id INTEGER PRIMARY KEY,
+  station_id TEXT NOT NULL, issued_at TEXT NOT NULL, valid_at TEXT NOT NULL,
+  target TEXT NOT NULL CHECK (target IN ('temperature_c','pressure_msl_hpa','rain')),
+  horizon_h INTEGER NOT NULL, value REAL, prob REAL,
+  model_version TEXT NOT NULL, src TEXT NOT NULL,
+  UNIQUE (station_id, issued_at, valid_at, target, model_version)
+);
+
+CREATE TABLE alerts (
+  id INTEGER PRIMARY KEY, station_id TEXT NOT NULL,
+  type TEXT NOT NULL, severity TEXT NOT NULL,   -- info|warning|critical
+  state TEXT NOT NULL,                          -- pending|active|resolved
+  key TEXT NOT NULL,                            -- déduplication logique
+  raised_at TEXT NOT NULL, resolved_at TEXT,
+  acked_at TEXT, evidence_json TEXT NOT NULL,
+  UNIQUE (key, raised_at)
+);
+
+CREATE TABLE events (   -- observabilité : gaps, erreurs capteur, DLQ
+  id INTEGER PRIMARY KEY, ts_utc TEXT NOT NULL,
+  level TEXT NOT NULL, source TEXT NOT NULL, code TEXT NOT NULL,
+  message TEXT, meta_json TEXT
+);
+
+CREATE TABLE model_versions (
+  version TEXT PRIMARY KEY, trained_at TEXT NOT NULL,
+  horizon_h INTEGER NOT NULL, target TEXT NOT NULL, src TEXT NOT NULL,
+  metrics_json TEXT NOT NULL, artifact_path TEXT NOT NULL, active INTEGER NOT NULL
+);
+```
+
+Rétention : observations brutes conservées (volume négligeable : ~1 500
+lignes/jour) ; prévisions externes purgées à 30 jours ; événements à 90 jours.
+
+## 3.7 Bord — firmware et câblage
+
+| Grandeur | Composant | Broche ESP32 | Interface | Notes |
+|---|---|---|---|---|
+| Température, humidité | DHT22 | GPIO4 | 1-wire | pull-up 10 kΩ, lecture ≤ 0,5 Hz |
+| Pression | BMP280 | GPIO21 (SDA) / GPIO22 (SCL) | I²C, 0x76 | pression absolue, compensation interne |
+| Luminosité | LDR + 10 kΩ | GPIO34 | ADC1 | conversion log → lux approximative |
+| Pluie (binaire) | Module pluie DO | GPIO27 | digital | seuil réglable, rebond logiciel |
+| Pluie (intensité) | Module pluie AO | GPIO35 | ADC1 | optionnel, calibration grossière |
+| État | LED | GPIO2 | digital | clignotement = Wi-Fi/MQTT |
+| Buzzer (option) | — | GPIO25 | PWM | alerte locale |
+
+Choix de conception :
+
+- **60 s** d'échantillonnage : compromis entre finesse de tendance (pression sur
+  3 h = 180 points) et charge réseau. Réduit à 10 s pendant une alerte, sans
+  changer le contrat.
+- **Pas de veille profonde en v1** : la reconnexion Wi-Fi + MQTT à chaque réveil
+  coûte plus que 60 s de sommeil léger, et Wokwi la simule mal. Documenté en
+  CAP-13.
+- **Lecture tolérante** : un capteur qui échoue produit `null` + `read_errors`,
+  le message part quand même. Un message partiel est plus utile qu'un silence.
+
+## 3.8 Profils de déploiement
+
+| Profil | Usage | Composants actifs |
+|---|---|---|
+| `dev` | développement, tests, démo sans matériel | Mosquitto docker + ingestion + API + dashboard + rejeu `sim` |
+| `edge` | station réelle sur Raspberry Pi | Mosquitto + ingestion (systemd) + SQLite local + API locale |
+| `demo` | soutenance | `edge` + dashboard projeté, scénario de pluie rejoué en direct |
+
+Aucune différence de code entre profils : uniquement `.env` et `docker-compose`.
+
+## 3.9 Modes de défaillance
+
+| Panne | Détection | Effet visible | Mitigation |
+|---|---|---|---|
+| Wi-Fi perdu | reconnexion, LED | aucune mesure pendant la coupure | tampon NVS 500 mesures, rejeu au retour |
+| Broker arrêté | `/health`, LWT | dashboard « station hors ligne » | `restart: unless-stopped`, worker reconnexion auto |
+| Base verrouillée | exception SQLAlchemy | ingestion ralentie | WAL + `busy_timeout=5000`, retry borné |
+| Open-Meteo indisponible / quota | HTTP ≠ 200, timeout | comparaison figée | cache 30 min, âge affiché, retry exponentiel, pas d'échec en cascade |
+| Horloge ESP32 fausse | écart `ts_utc`/`received_at` | axe temporel suspect | NTP au boot + toutes les heures, `quality_flags=clock_skew` |
+| Capteur débranché | `null` + `read_errors` | trou dans une courbe | message partiel, événement `sensor_fault`, alerte CAP-11 |
+| Disque plein | écriture échoue | perte de nouvelles mesures | purge rétention, alerte `disk`, arrêt propre |
+| Modèle absent/périmé | registry vide | pas de prévision locale | `available:false` + raison, jamais de valeur inventée |
+| Double livraison MQTT | `seq` dupliqué | — | contrainte unique, `ON CONFLICT DO NOTHING` |
+| Message malformé | validation JSON Schema | message rejeté | journal + compteur `dlq`, aucune insertion partielle |
+
+## 3.10 Budget de performance et limites
+
+| Opération | Budget | Justification |
+|---|---|---|
+| Ingestion d'un message | < 10 ms | une insertion + un calcul MSL |
+| Requête dernière mesure | < 20 ms | index sur `(station_id, ts_utc)` |
+| Agrégat 7 jours (5 min) | < 300 ms | agrégation SQL, index, ~2 000 lignes |
+| Page dashboard | < 1,5 s | 4 appels API + 2 graphiques |
+| Entraînement complet | < 60 s | 3 cibles × 3 horizons, ~10⁴ échantillons |
+| Rejeu 3 semaines | < 60 s | 30 000 messages publiés en rafale contrôlée |
+
+Capacité de conception : 1 station, 1 mesure/minute, 5 grandeurs, 1 opérateur.
+Au-delà (10 stations), SQLite reste viable jusqu'à ~10⁷ lignes ; le passage à
+Postgres/Timescale est prévu par ADR-0002 et ne change pas le schéma logique.
+
+## 3.11 Décisions renvoyées aux ADR
+
+| Sujet | ADR |
+|---|---|
+| MQTT plutôt que HTTP comme voie principale | ADR-0001 |
+| SQLite plutôt que Timescale/Influx en v1 | ADR-0002 |
+| Deux processus Python + monorepo | ADR-0003 |
+| Streamlit plutôt que React | ADR-0004 |
+| Open-Meteo plutôt qu'OpenWeather | ADR-0005 |
+| Deltas + Gradient Boosting plutôt que LSTM | ADR-0006 |
+| PlatformIO + Wokwi, mode SIM_MODE | ADR-0007 |
+| Étiquette `src` obligatoire | ADR-0008 |
+| Secrets et surface d'exposition | ADR-0009 |
+| Machine à états d'alerte et anti-rebond | ADR-0010 |
+| Gestion du temps et des horloges | ADR-0011 |
+| Pression absolue vs MSL | ADR-0012 |

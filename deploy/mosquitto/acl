@@ -1,0 +1,10 @@
+# Station : publie ses mesures et son état, reçoit ses commandes.
+user station
+topic write meteo/+/measurements
+topic write meteo/+/status
+topic read  meteo/+/cmd
+
+# Plateforme : lit tout, peut commander.
+user platform
+topic read  meteo/#
+topic write meteo/+/cmd

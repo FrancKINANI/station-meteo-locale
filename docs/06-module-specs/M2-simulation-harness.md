@@ -1,0 +1,89 @@
+# MOD-2 — Simulation et rejeu
+
+**Capacités :** CAP-08 · **Incrément :** I1 · **ADR :** 0007, 0008
+
+## But
+
+Permettre de développer, tester et démontrer toute la plateforme **sans
+matériel**, avec des séries physiquement plausibles, et rejouer des scénarios
+précis (front de pluie, nuit claire, canicule) de façon reproductible.
+
+## Périmètre
+
+**Inclus** : générateur de séries météo cohérentes (T, HR, P MSL, lux, pluie),
+publication MQTT au rythme réel ou accéléré, scénarios nommés, graine
+déterministe, écriture d'un CSV d'historique pour le ML, marquage `src=sim`.
+
+**Exclu** : simulation de pannes matérielles réelles (on simule une absence de
+message, pas un capteur cassé), rendu Wokwi (MOD-1).
+
+## Interfaces
+
+| Sens | Élément | Détail |
+|---|---|---|
+| Entrée | Config | `sim.yaml` : scénario, durée, pas, graine, vitesse |
+| Sortie | MQTT | mêmes topics et même schéma que MOD-1, `src="sim"` |
+| Sortie | Fichier | `data/sim/<scenario>_<seed>.csv` (reproductible) |
+| CLI | `python -m sim.replay --scenario rain_front --days 21 --speed 60` | `--speed` multiplie le temps |
+
+## Modèle de génération
+
+Objectif : plausibilité, pas réalisme météorologique parfait. Cohérence
+interne obligatoire (une pluie fait monter l'HR, baisser la pression, chuter la
+luminosité).
+
+| Grandeur | Modèle |
+|---|---|
+| Température | sinusoïde diurne (min 05 h, max 15 h) + tendance + bruit AR(1) |
+| Humidité | corrélée à l'inverse de T, bornée 30–100 %, saut à la pluie |
+| Pression MSL | marche aléatoire lissée + fronts (chute de 6–10 hPa sur 6 h) |
+| Luminosité | cloche diurne × masque nuageux × atténuation pluie |
+| Pluie | épisodes de 10–90 min associés aux fronts, intensité variable |
+| Scénarios | `clear_night`, `rain_front`, `heat_wave`, `sensor_dropout`, `stable` |
+
+## Comportement attendu
+
+1. Même graine + même scénario ⇒ série **bit à bit identique** (test).
+2. Vitesse 60 ⇒ 21 jours publiés en < 60 s, sans bloquer le broker (fenêtre de
+   rafale, pause entre lots).
+3. Tous les messages portent `src="sim"` et un `station_id` configurable
+   (par défaut `sim-01` pour éviter de polluer la station réelle).
+4. Le CSV contient exactement les valeurs publiées, avec le même horodatage,
+   pour servir de source au ML.
+
+## Critères d'acceptation
+
+```gherkin
+Scénario: reproductibilité
+  Étant donné le scénario rain_front et la graine 42
+  Quand je génère la série deux fois
+  Alors les deux CSV sont identiques octet pour octet
+
+Scénario: cohérence physique
+  Étant donné une série générée de 7 jours
+  Quand je vérifie les corrélations
+  Alors corr(T, lux) > 0.5 de jour
+  Et corr(pluie, HR) > 0.3
+  Et aucune valeur hors des plages du schéma
+
+Scénario: rejeu complet
+  Étant donné la plateforme démarrée
+  Quand je lance make sim
+  Alors la base contient >= 9000 observations src=sim
+  Et le dashboard les affiche avec le badge "sim"
+```
+
+## Tests requis
+
+- Déterminisme (graine) et bornes de valeurs.
+- Cohérence : corrélations minimales sur 7 jours.
+- Un test d'intégration court (5 min simulées) qui publie et vérifie l'arrivée
+  en base.
+
+## Risques et questions ouvertes
+
+- Un générateur trop réaliste donne des métriques ML flatteuses : le rapport
+  doit rappeler que le skill sur `sim` ne vaut pas preuve sur `real`
+  (ADR-0008). C'est assumé : l'objectif est de valider la méthode.
+- Le CSV doit-il être versionné ? Non : `data/` est ignoré ; seule la graine et
+  le scénario sont versionnés, donc régénérables.
