@@ -25,8 +25,8 @@ prévision (MOD-7).
 |---|---|---|
 | Entrée | `meteo/+/measurements` | `telemetry-v1` |
 | Entrée | `meteo/+/status` | met à jour l'état de la station |
-| Sortie | `observations` | une ligne par message unique |
-| Sortie | `events` | rejets, trous, dérives d'horloge |
+| Sortie | `observations` | une ligne par message unique, identité `(station_id, boot_id, seq)` |
+| Sortie | `events` | rejets, trous, dérives d'horloge, redémarrages |
 | Sortie | log JSON | `{"level","code","station_id","seq","msg"}` |
 | CLI | `python -m services.ingest.worker` | arrêt propre sur SIGTERM |
 
@@ -39,17 +39,25 @@ réception
   → schema_version == 1 ?                   non → rejet "unsupported_version"
   → validation JSON Schema ?                non → rejet "schema"
   → station_id ∈ regex et connue ?          non → rejet "unknown_station"
+  → boot_id + seq présents et valides ?     non → rejet "identity" (imposé par le schéma)
   → plages physiques plausibles ?           non → flag "out_of_range" (stocké)
   → normalisation : UTC, MSL, arrondis
-  → INSERT ... ON CONFLICT DO NOTHING
-  → si seq discontinu : event "seq_gap"
+  → INSERT ... ON CONFLICT (station_id, boot_id, seq) DO NOTHING
+  → si seq discontinu pour (station_id, boot_id) : event "seq_gap"
+  → si boot_id nouveau pour la station : event "station_boot" (information)
   → si |received_at − ts_utc| > 120 s : flag "clock_skew"
 ```
 
 Une valeur hors plage **n'empêche pas** l'insertion : elle est stockée avec le
 flag, parce qu'une mesure aberrante est une information (capteur en panne) et
 que la supprimer masquerait la panne. Le schéma rejette en revanche un type
-invalide (chaîne là où un nombre est attendu).
+invalide (chaîne là où un nombre est attendu) ou une identité absente.
+
+**Déduplication et horodatage.** L'identité est `(station_id, boot_id, seq)`,
+jamais `ts_utc` (ADR-0014) : deux mesures légitimes peuvent partager une seconde,
+et une correction NTP ne doit pas provoquer un doublon. Un message rejoué depuis
+le tampon NVS arrive avec son identité d'origine et est éliminé par la
+contrainte unique, même si son `ts_utc` est ancien.
 
 ## Configuration
 
@@ -73,7 +81,18 @@ invalide (chaîne là où un nombre est attendu).
 Scénario: idempotence
   Étant donné un message valide publié trois fois
   Quand l'ingestion le traite
-  Alors observations contient exactement une ligne pour (station_id, ts_utc, src)
+  Alors observations contient exactement une ligne pour (station_id, boot_id, seq)
+
+Scénario: deux mesures dans la même seconde
+  Étant donné deux messages distincts de même station, même ts_utc, seq différents
+  Quand l'ingestion les traite
+  Alors observations contient deux lignes
+
+Scénario: rejeu après redémarrage
+  Étant donné 3 messages tamponnés lors d'un boot précédent, ts_utc anciens
+  Quand la station redémarre et les republie avec un nouveau boot_id
+  Alors l'identité (boot_id, seq) d'origine est conservée
+  Et aucune ligne n'est dupliquée
 
 Scénario: rejet explicite
   Étant donné un message sans champ src
@@ -91,9 +110,9 @@ Scénario: conversion de pression
 ## Tests requis
 
 - Unitaire : validateur (cas valides, chaque cas de rejet), calcul MSL,
-  détection `seq_gap`, flags.
+  détection `seq_gap` **par `(station_id, boot_id)`**, flags.
 - Intégration : broker de test (ou mock paho) → base SQLite temporaire →
-  vérification du contenu.
+  vérification du contenu ; test explicite de deux messages à la même seconde.
 - Test de charge léger : 10 000 messages en rafale, aucun rejet, débit
   consigné.
 

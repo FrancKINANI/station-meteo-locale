@@ -1,95 +1,136 @@
 # MOD-7 — Prévision locale (Machine Learning)
 
-**Capacités :** CAP-06, CAP-12 · **Incrément :** I4 · **ADR :** 0006, 0008
+**Capacités :** CAP-06, CAP-12 · **Incrément :** I4a (dataset + baseline),
+I4b (Ridge), I4c (GBM + service) · **ADR :** 0006, 0008
 
 ## But
 
-Prévoir la température et la pression à +1, +2 et +3 h, produire une
-probabilité de pluie à 3 h, et **démontrer le gain** (ou l'absence de gain) par
-rapport à la persistance, avec une méthode qui ne triche pas.
+Prévoir la température et la pression à +1, +2 et +3 h, estimer un risque de
+pluie à 3 h, et **démontrer le gain — ou l'absence de gain —** par rapport à
+une méthode triviale, avec un protocole qui ne triche pas.
+
+## Principe : progression mesurée, pas escalade
+
+On ne remplace un modèle que si le suivant le bat sur un jeu **chronologiquement
+séparé**. Une baseline n'est pas un pis-aller : c'est l'instrument de mesure qui
+donne un sens à « MAE = 0,8 °C ».
+
+| Palier | Modèle | Statut |
+|---|---|---|
+| 1 | **Persistance** : `x̂(t+h) = x(t)` | obligatoire, référence |
+| 2 | **Ridge** sur deltas et tendances récentes | première comparaison |
+| 3 | **HistGradientBoosting** par cible × horizon | si justifié par les données |
+
+Seuil de remplacement : `MAE_palier_n < 0,98 × MAE_palier_(n−1)` sur le test
+chronologique, à l'horizon concerné. Sinon, le palier est documenté comme non
+concluant et le précédent reste servi.
 
 ## Périmètre
 
-**Inclus** : construction du jeu de données (fenêtres, deltas), baselines,
-modèles, validation temporelle walk-forward, registry d'artefacts avec
-métadonnées, service d'inférence, endpoint `/local/forecast`, calcul du biais
-API↔local.
+**Inclus** : dataset builder, baselines, Ridge, GBM, validation walk-forward,
+registry d'artefacts avec provenance, service d'inférence, endpoint, calcul du
+biais API↔local.
 
-**Exclu** : réseaux récurrents (ADR-0006), apprentissage en ligne, prévision
-au-delà de 3 h, assimilation de données.
+**Exclu** : réseaux récurrents (ADR-0006, réévaluable), apprentissage en ligne,
+prévision > 3 h, assimilation de données, réglage fin des hyperparamètres au-delà
+d'une recherche simple.
+
+## Trois problèmes distincts
+
+| Problème | Type | Cible | Métriques principales |
+|---|---|---|---|
+| Température | régression sur delta | `ΔT(h) = T(t+h) − T(t)` | MAE, RMSE, biais, skill score |
+| Pression | régression sur delta | `ΔP(h) = P_msl(t+h) − P_msl(t)` | idem |
+| Pluie | classification binaire à 3 h | pluie dans `]t, t+3h]` | précision, rappel, F1, Brier, PR-AUC, délai d'alerte |
+
+Aucune moyenne inter-problèmes : un bon score de température ne doit pas
+masquer un mauvais classifieur de pluie.
 
 ## Jeu de données
 
 | Élément | Règle |
 |---|---|
 | Unité | un échantillon par mesure valide (pas de `null` sur la cible) |
-| Cible T | `ΔT(h) = T(t+h) − T(t)` pour h ∈ {1,2,3} (heures) |
-| Cible P | `ΔP(h) = P_msl(t+h) − P_msl(t)` |
-| Cible pluie | `y = 1` si une mesure `rain_detected=true` ou `rain_mm>0` apparaît dans `]t, t+3h]` |
-| Exclusion | les échantillons dont `t+h` dépasse la fin de série ou contient un trou > 15 min |
-| Split | chronologique : 70 % train, 15 % validation, 15 % test, plus walk-forward par blocs de 24 h |
+| Horizons | 1, 2, 3 h (paramétrables) |
+| Exclusion | échantillon dont `t+h` dépasse la fin de série, ou fenêtre contenant un trou > 15 min |
+| Split | chronologique strict : 70 % train, 15 % validation, 15 % test, **et** walk-forward par blocs de 24 h (≥ 5 folds) |
+| Provenance | `src` conservé par échantillon ; aucun mélange `real`/`sim` sans le déclarer explicitement |
 
 ## Features
 
 | Famille | Features |
 |---|---|
 | Niveau courant | `T(t)`, `HR(t)`, `P(t)`, `lux(t)`, `rain_detected(t)` |
-| Lags | 3, 6, 12, 30, 60 min (et 180 min pour P) |
+| Lags | 3, 6, 12, 30, 60 min (180 min pour P) |
 | Fenêtres | moyenne, écart-type, pente (régression linéaire) sur 30/60/180 min |
 | Physique | ΔP3h, ΔT1h, point de rosée, écart `T − Td`, `dP/dt` lissé |
-| Cyclique | `sin/cos` de l'heure locale et du jour |
+| Cyclique | `sin/cos` de l'heure locale |
 | Externe | prévision Open-Meteo au même instant, biais API↔local glissant (6 h) |
 
-`Td` est calculé par la formule de Magnus ; l'écart `T − Td` est la feature la
-plus interprétable pour la pluie (marge avant saturation).
+`Td` par la formule de Magnus ; `T − Td` est la feature la plus interprétable
+pour la pluie (marge avant saturation). L'humidité relative seule est ambiguë :
+elle dépend de la température.
 
-## Modèles et protocole
+## Protocole d'évaluation
 
-1. **Baselines** : persistance (`Δ = 0`), moyenne mobile, Ridge.
-2. **Principal** : `HistGradientBoostingRegressor` par (cible, horizon) ;
-   `HistGradientBoostingClassifier` pour la pluie.
-3. **Validation** : walk-forward — entraîner jusqu'à J, valider sur J+1,
-   glisser, 5 fenêtres minimum ; rapporter moyenne et dispersion.
-4. **Métriques** : MAE, RMSE, biais, skill score vs persistance (par horizon et
-   par cible), et pour la pluie : précision, rappel, F1, Brier, PR-AUC,
-   **délai médian d'alerte** (minutes avant la première pluie observée).
-5. **Sélection** : un modèle n'est activé que si `MAE_modèle < MAE_persistance`
-   sur la validation, à cet horizon, avec une marge ≥ 2 % ; sinon baseline
-   conservée (et c'est un résultat, pas un échec).
+1. Construire le dataset une fois, le figer (empreinte SHA-256 enregistrée).
+2. Évaluer chaque palier sur les **mêmes** folds, sans réentraîner sur le test.
+3. Rapporter par cible et par horizon : MAE, RMSE, biais, skill score
+   (`1 − MAE_modèle / MAE_persistance`), écart-type entre folds.
+4. Pour la pluie : précision, rappel, F1, Brier, PR-AUC et délai médian entre
+   l'alerte et la première mesure de pluie.
+5. Consigner le résultat négatif tel quel : « pas de gain sur ces données » est
+   une conclusion recevable.
 
-## Artefacts et service
+## Artefacts et registry
 
 ```
-ml/models/artifacts/<version>/       # version = 20261230T0300-<hash>
+ml/models/artifacts/<version>/            # version = 20261230T0300-<hash>
   model_<target>_h<N>.joblib
-  metadata.json                      # features, plages d'entraînement, src, métriques
+  metadata.json
 ```
 
-`model_versions` (SQL) référence version, cible, horizon, `src`,
-`metrics_json`, `artifact_path`, `active`.
+`metadata.json` contient au minimum : famille (`persistence|ridge|hgb`),
+features, hyperparamètres, **`train_src` et `eval_src`**, périodes
+d'entraînement et d'évaluation, empreinte du dataset, métriques par fold,
+`skill_score`, date d'entraînement.
 
-Service d'inférence : charge l'artefact actif, construit les features à partir
-des 6 dernières heures en base, prédit le delta, **réassemble** la valeur
-absolue (`T(t) + ΔT`), borne à des plages physiques, et renvoie :
+`model_versions` (SQL) reflète ces champs et désigne le modèle **actif** par
+(cible, horizon, `src`).
+
+## Service d'inférence
+
+1. Charge l'artefact actif correspondant à (cible, horizon, `src`).
+2. Construit les features depuis les 6 dernières heures en base.
+3. Prédit le delta, puis réassemble : `valeur = dernière_valeur + delta`.
+4. Borne à des plages physiques et refuse si l'entrée est insuffisante.
+5. Répond :
 
 ```json
 {"target":"temperature_c","horizon_h":3,"value":6.4,
  "baseline":6.1,"mae_validation":0.8,"skill_score":0.18,
- "model_version":"20261230T0300-a1b2c3","src":"real","available":true}
+ "model_family":"hgb","model_version":"20261230T0300-a1b2c3",
+ "train_src":"real","eval_src":"real","available":true}
 ```
 
-Si données insuffisantes (`< ML_MIN_DAYS` jours, couverture
-`< ML_MIN_COVERAGE`), l'API renvoie `available:false` avec `reason`
-(`insufficient_data`, `no_active_model`, `stale_model`).
+Refus explicites (`available:false`) : `insufficient_data` (< `ML_MIN_DAYS` ou
+couverture < `ML_MIN_COVERAGE`), `no_active_model`, `stale_model` (artefact
+plus vieux que 7 jours), `src_mismatch` (modèle `sim` demandé pour `real`).
 
 ## Critères d'acceptation
 
 ```gherkin
+Scénario: baseline évaluée avant tout modèle
+  Étant donné un dataset de 10 jours
+  Quand je lance l'évaluation
+  Alors un rapport contient les métriques de la persistance par cible et horizon
+  Et aucune métrique de modèle avancé n'est présentée sans elle
+
 Scénario: pas de fuite temporelle
-  Étant donné un jeu de données trié
+  Étant donné un jeu trié
   Quand le dataset builder construit les fenêtres
-  Alors la date maximale du train est strictement antérieure à la date
-    minimale de la validation, pour chaque fold
+  Alors la date maximale du train est strictement antérieure à la date minimale
+    de la validation, pour chaque fold
   Et un test échoue si une feature contient une valeur de t+h
 
 Scénario: réassemblage du delta
@@ -102,27 +143,29 @@ Scénario: refus honnête
   Quand j'appelle /api/v1/local/forecast
   Alors available vaut false et reason vaut "insufficient_data"
 
-Scénario: comparaison baseline
-  Étant donné un modèle entraîné
-  Quand j'évalue la validation
-  Alors le rapport contient MAE du modèle ET MAE de la persistance
-  Et le skill score est calculé, pas estimé
+Scénario: provenance du modèle
+  Étant donné un modèle entraîné sur src=sim
+  Quand une mesure src=real est présente
+  Alors le modèle sim n'est pas servi pour real
+  Et reason vaut "src_mismatch"
 ```
 
 ## Tests requis
 
-- Anti-fuite : vérification programmatique de l'ordre temporel des folds.
-- Réassemblage : cas positif, négatif, bornes physiques.
-- Dataset builder : trous, valeurs `null`, fin de série, `src` mélangés
-  (refus d'entraîner sur un mélange sans le déclarer).
-- Reproductibilité : même graine + même dataset ⇒ même MAE à 1e-6.
-- Registry : modèle inactif non servi, modèle périmé signalé.
+- Anti-fuite : ordre temporel des folds vérifié programmatiquement.
+- Dataset builder : trous, `null`, fin de série, sources mélangées.
+- Réassemblage : delta positif, négatif, bornes physiques.
+- Reproductibilité : graine fixée ⇒ même MAE à 1e-6.
+- Registry : modèle inactif non servi, modèle périmé signalé, `src` respecté.
+- Comparaison : le rapport contient toujours la persistance à côté du modèle.
 
 ## Risques et questions ouvertes
 
-- **Skill nul sur `real`** : c'est possible et acceptable si c'est documenté.
-  La valeur du livrable est alors la méthode et l'analyse du biais régional.
-- Entraîner sur `sim` puis servir sur `real` n'a pas de sens : le `src` du
-  modèle doit correspondre à celui de l'inférence, sinon refus explicite.
-- Les 3 cibles × 3 horizons = 9 modèles : garder une fonction factory unique
-  plutôt que 9 scripts.
+- **Skill nul sur `real`** : possible et acceptable si documenté. La valeur du
+  livrable est alors la méthode, la baseline et l'analyse du biais régional.
+- Entraîner sur `sim` et servir sur `real` n'a aucune validité : interdit par
+  `src_mismatch`.
+- 9 modèles de régression + 1 classifieur : une fonction factory unique, pas
+  neuf scripts.
+- Les seuils de remplacement (2 %) sont un choix ; ils doivent être écrits dans
+  le rapport pour que le lecteur puisse contester la décision.

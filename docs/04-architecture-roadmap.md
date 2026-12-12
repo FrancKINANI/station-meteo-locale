@@ -2,161 +2,304 @@
 
 ## 4.1 Principe de construction
 
-Le risque dominant n'est ni le dashboard ni le modèle : c'est **de ne découvrir
-qu'en semaine 3 que la chaîne complète ne tient pas debout** (horodatage,
-pression non comparable, données insuffisantes, matériel absent).
+Le risque dominant n'est ni l'interface ni le modèle : c'est **de découvrir
+tard que la chaîne complète ne tient pas debout** (horodatage, pression non
+comparable, données insuffisantes, matériel absent).
 
 La roadmap est donc organisée en **tranches verticales** : chaque incrément
-traverse toutes les couches sur un périmètre minuscule, et se termine par une
+traverse toutes les couches sur un périmètre minuscule et se termine par une
 démonstration vérifiable. On ajoute de la largeur seulement quand la hauteur
 fonctionne.
 
 Règles :
 
-1. Aucun incrément ne commence avant que le précédent franchisse sa **porte**
-   (gate) — mesurée, pas déclarée.
-2. Le chemin critique passe par : `sim → DB → API → dashboard → modèle`.
-   Le matériel physique est *parallèle*, pas bloquant.
-3. Chaque incrément laisse le dépôt dans un état démontrable (pas de branche
-   « presque finie »).
-4. Toute fonctionnalité non commencée à J13 est coupée, pas compressée.
+1. **On avance dans l'ordre des dépendances.** Aucun incrément ne commence
+   avant que le précédent franchisse sa **porte** (gate) — mesurée, pas
+   déclarée.
+2. **L'architecture cible reste complète.** Aucune capacité n'est supprimée
+   parce qu'une date approche. Le temps disponible détermine *où l'on s'arrête*,
+   pas *ce qui est supprimé du plan*.
+3. **On ne prétend pas qu'un incrément est terminé** si ses critères ne
+   passent pas. Un incrément partiel est déclaré partiel.
+4. **Chaque incrément laisse le dépôt dans un état cohérent et démontrable** :
+   pas de branche « presque finie » qui casserait la démo.
+5. **L'arrêt se fait à un état cohérent**, jamais au milieu d'une migration de
+   schéma ou d'un changement de contrat.
+
+### Vocabulaire d'état (utilisé partout, y compris dans le rapport)
+
+| État | Signification |
+|---|---|
+| **Conçu** | décrit dans l'architecture, décision prise |
+| **Spécifié** | critères d'acceptation et tests définis (module spec) |
+| **Implémenté** | code écrit, démarre, produit le comportement nominal |
+| **Testé** | tests automatisés verts sur le comportement nominal et les erreurs |
+| **Validé** | vérifié sur des données réelles (ou déclaré explicitement « validé sur simulation ») |
+
+Une fonctionnalité « spécifiée » n'est pas une fonctionnalité « disponible ».
 
 ## 4.2 Incréments
 
-### I0 — Socle exécutable (J1, ~1 j)
+Chaque incrément est décrit par : objectif, dépendances, tâches, porte de
+validation, démonstration attendue.
 
-**But :** un dépôt qui démarre sur une machine vierge.
+### I0 — Socle exécutable
 
-Contenu : structure, `pyproject`, `.env.example`, `docker-compose` Mosquitto,
-config/DB, `make setup|up|db|test`, schéma SQL, README.
+**Objectif.** Un dépôt qui démarre sur une machine vierge : configuration
+validée, broker authentifié, base créée, outillage de test.
 
-**Porte :** `make setup && make up && make db && make test` vert, base créée,
-broker joignable avec un `mosquitto_pub` authentifié.
+**Dépendances.** Aucune.
 
----
+**Tâches.** T-001 (bootstrap), T-002 (config + schéma + init DB), T-003 (broker
+et ACL).
 
-### I1 — Tranche verticale simulée (J2–J4, ~3 j)
+**Porte.** `make setup && make up && make db && make test` vert ; une
+publication MQTT avec le compte `station` est acceptée, une publication anonyme
+ou sur un topic d'une autre station est refusée.
 
-**But :** prouver la chaîne mesure → stockage → dashboard **sans matériel**.
-
-Contenu : générateur de séries (MOD-2), rejeu MQTT, validation + insertion
-(MOD-3), endpoints lecture (MOD-5), dashboard minimal (MOD-6) avec provenance.
-
-**Porte :** `make sim` puis une mesure `src=sim` apparaît en < 30 s dans le
-dashboard, avec courbe 6 h et badge `sim` visible ; impossible d'insérer un
-doublon.
-
-*C'est l'incrément qui dé-risque le projet. S'il échoue, on le corrige avant
-tout le reste.*
+**Démonstration.** Terminal : base créée, tables listées, refus d'accès
+anonyme affiché.
 
 ---
 
-### I2 — Matériel et protocole réel (J5–J7, ~3 j)
+### I1 — Tranche verticale simulée + interface
 
-**But :** remplacer le simulateur par l'ESP32 (Wokwi d'abord, carte réelle
-ensuite).
+**Objectif.** Prouver la chaîne mesure → stockage → API → interface **sans
+matériel**, avec la provenance visible.
 
-Contenu : firmware acquisition (MOD-1), NTP, MQTT QoS 1 + LWT, tampon NVS,
-`SIM_MODE` pour Wokwi, diagramme Wokwi, câblage documenté.
+**Dépendances.** I0.
 
-**Porte :** 30 min de mesures `src=real` (ou `sim` si Wokwi) sans trou ; coupure
-Wi-Fi de 5 min → reprise sans perte ; LWT visible dans `/health`.
+**Tâches.** T-004 (générateur), T-005 (rejeu), T-006 (contrat + unités),
+T-007 (ingestion), T-008 (requêtes), T-009 (API lecture), T-010 (coquille
+frontend + client API), T-011 (vue temps réel), T-012 (vue historique).
 
-*Repli si matériel absent : Wokwi complet + scénarios injectés. La porte
-s'évalue sur `src=sim` et le rapport le déclare.*
+**Porte.** Après `make sim`, une mesure `src=sim` apparaît en < 30 s dans
+l'interface servie par FastAPI, avec badge `sim`, courbe 6 h et filtre de
+plage ; un message dupliqué n'apparaît qu'une fois ; une erreur API produit un
+bandeau explicite et non une page blanche.
 
----
+**Démonstration.** Navigateur : temps réel qui se met à jour, historique 24 h,
+bascule `real`/`sim`.
 
-### I3 — Prévisions externes et comparaison (J8–J9, ~2 j)
-
-**But :** répondre à la question « à quel point la météo officielle se trompe
-ici ? ».
-
-Contenu : connecteur Open-Meteo, stockage, endpoint de comparaison, courbes
-superposées, calcul du biais local.
-
-**Porte :** 12 h de prévisions stockées, comparaison affichée, âge de la donnée
-externe visible ; API coupée → dégradation propre sans erreur 500.
+*Cet incrément dé-risque tout le reste. En cas d'échec, on le corrige avant
+d'aller plus loin.*
 
 ---
 
-### I4 — Prévision locale (J10–J12, ~3 j)
+### I2 — Matériel et protocole réel
 
-**But :** entraîner, évaluer, servir.
+**Objectif.** Remplacer le simulateur par l'ESP32 (Wokwi d'abord, carte réelle
+ensuite). L'interface ne change pas : même contrat, même `src=real`.
 
-Contenu : dataset builder (fenêtres, deltas), baselines (persistance, ridge),
-HistGradientBoosting par horizon, séparation temporelle, registry, endpoint
-`/local/forecast`, affichage avec erreur de validation et skill score.
+**Dépendances.** I1 (l'ingestion doit déjà fonctionner).
 
-**Porte :** table de métriques par horizon et par cible vs persistance ; le
-service refuse explicitement si données insuffisantes ; résultat exprimé en
-skill score, pas en promesse.
+**Tâches.** T-013 (squelette PlatformIO + `SIM_MODE`), T-014 (capteurs réels +
+NTP), T-015 (tampon NVS, reconnexion, LWT), T-016 (Wokwi + test de contrat).
 
-*Réalisme : si les données réelles sont trop courtes, l'entraînement porte sur
-`sim` et le rapport indique « démonstration de méthode, non validée sur
-mesures ». C'est un livrable acceptable ; prétendre le contraire ne l'est pas.*
+**Porte.** 30 min de mesures sans trou, provenance correcte ; coupure Wi-Fi de
+5 min → reprise sans perte ; LWT visible dans `/health`. Si seul Wokwi est
+disponible, la porte s'évalue sur `src=sim` et le rapport le déclare.
 
----
-
-### I5 — Alertes (J12–J13, ~2 j)
-
-**But :** passer de « on observe » à « on prévient ».
-
-Contenu : règles (pluie imminente, pluie probable par tendance de pression,
-capteur muet), machine à états avec hystérésis et cooldown, persistance,
-notification Telegram, acquittement, bandeau dashboard.
-
-**Porte :** deux scénarios rejoués : (a) front de pluie → exactement une alerte
-en ≤ 5 min avec justification ; (b) 1 h stable → zéro alerte. Test automatisé.
+**Démonstration.** Diagramme Wokwi en direct ou carte réelle, flux dans
+l'interface, coupure réseau simulée.
 
 ---
 
-### I6 — Consolidation, sécurité, rapport (J14–J15, ~2 j)
+### I3 — Prévisions externes et comparaison
 
-**But :** rendre le tout défendable.
+**Objectif.** Répondre à « à quel point la météo officielle se trompe ici ? ».
 
-Contenu : tests bout-en-bout, `ruff`, contrôle des secrets, README final,
-figures du rapport, capture des métriques, sauvegarde/restauration SQLite,
-scénario de démo répété deux fois.
+**Dépendances.** I1 (API et frontend existants).
 
-**Porte :** démonstration complète en 10 min sans intervention manuelle autre
-que le lancement ; aucune donnée simulée présentée comme réelle ; dépôt propre.
+**Tâches.** T-017 (connecteur + scheduler), T-018 (endpoint comparaison et
+biais), T-019 (vue comparaison).
 
-## 4.3 Calendrier indicatif (15 jours ouvrés)
+**Porte.** 12 h de prévisions stockées ; courbes superposées ; biais affiché en
+chiffre ; âge de la donnée externe visible ; API externe coupée → dégradation
+propre sans erreur 500.
 
-| Jour | Incrément | Livrable concret |
-|---|---|---|
-| J1 (10/12) | I0 | socle + schéma + broker |
-| J2–J4 (11–12/12) | I1 | chaîne simulée bout-en-bout |
-| J5 (15/12) | I2 | firmware Wokwi, premiers messages |
-| J6–J7 (16–17/12) | I2 | carte réelle, tampon, reconnexion |
-| J8–J9 (18–19/12) | I3 | Open-Meteo + comparaison |
-| J10–J12 (22–24/12) | I4 | dataset, modèles, endpoint |
-| J12–J13 (28–29/12) | I5 | alertes + tests scénarios |
-| J14–J15 (30/12) | I6 | rapport, démo, nettoyage |
+**Démonstration.** Superposition mesure / Open-Meteo, biais chiffré, coupure de
+l'API simulée.
 
-Marge : 2 jours non affectés (J12 et J14 partiellement libres, plus un week-end
-de réserve) destinés aux imprévus matériels et à la rédaction.
+---
 
-## 4.4 Dépendances
+### I4 — Prévision locale, par paliers
+
+L'incrément est découpé parce que chaque palier doit être **mesuré** avant le
+suivant. Aucun palier n'est supprimé : si les données ne permettent pas
+d'aller plus loin, l'état atteint est déclaré.
+
+#### I4a — Baseline et protocole d'évaluation
+
+**Objectif.** Un jeu de données propre et une référence honnête : persistance.
+
+**Dépendances.** I1 (historique), I3 (prévisions externes comme feature).
+
+**Tâches.** T-020 (dataset builder + features), T-021 (persistance + harnais
+d'évaluation walk-forward).
+
+**Porte.** Table de métriques par cible et par horizon, avec persistance comme
+référence ; test anti-fuite temporelle vert.
+
+#### I4b — Régression simple
+
+**Objectif.** Un modèle interprétable qui bat, ou non, la persistance.
+
+**Dépendances.** I4a.
+
+**Tâches.** T-022 (Ridge + comparaison au baseline).
+
+**Porte.** Ridge évalué sur le test chronologique ; gain (ou perte) chiffré par
+horizon ; décision écrite dans le rapport.
+
+#### I4c — Modèle avancé et service
+
+**Objectif.** Tester un modèle non linéaire et servir les prévisions validées.
+
+**Dépendances.** I4b.
+
+**Tâches.** T-023 (HistGradientBoosting + registry), T-024 (service
+d'inférence + endpoint), T-025 (vue modèles).
+
+**Porte.** Le modèle n'est servi que s'il bat la référence à l'horizon
+concerné ; sinon `available:false` avec raison ; provenance du modèle affichée
+(`train_src`, période) ; vue modèles lisible avec et sans modèle.
+
+**Démonstration.** Tableau MAE / skill score par horizon, valeur prévue à
++3 h, refus explicite quand les données manquent.
+
+**Si le temps manque ici** : I4a + I4b constituent déjà un résultat (méthode,
+baseline, comparaison). I4c reste documenté comme non réalisé.
+
+---
+
+### I5 — Alertes
+
+**Objectif.** Passer de « on observe » à « on prévient », sans crier au loup.
+
+**Dépendances.** I1 (ingestion), I4 (probabilité de pluie, facultative pour les
+règles physiques).
+
+**Tâches.** T-026 (règles pures), T-027 (machine à états), T-028 (notification
++ acquittement), T-029 (scénarios bout-en-bout), T-030 (panneau alertes et
+santé dans l'interface).
+
+**Porte.** Deux scénarios rejoués : (a) front de pluie → exactement une alerte
+en ≤ 5 min, avec justification stockée ; (b) 1 h stable → zéro alerte. Un
+capteur muet produit une alerte `sensor_fault`.
+
+**Démonstration.** Rejeu `rain_front` commenté, alerte affichée dans
+l'interface (Telegram si configuré), puis scénario stable silencieux.
+
+---
+
+### I6 — Consolidation, sécurité, rapport
+
+**Objectif.** Rendre le tout défendable : tests, sécurité, sauvegarde,
+documentation, figures.
+
+**Dépendances.** Tous les incréments réalisés.
+
+**Tâches.** T-031 (rate limit, CORS, revue secrets), T-032 (tests E2E, lint,
+couverture), T-033 (sauvegarde/restauration, procédure edge), T-034
+(documentation finale et figures).
+
+**Porte.** Démonstration complète en 10 min sans intervention manuelle autre
+que le lancement ; aucune donnée simulée présentée comme réelle ; dépôt propre
+et publiable.
+
+**Démonstration.** Parcours guidé : santé → temps réel → historique →
+comparaison → modèle → alerte → bilan d'état.
+
+## 4.3 Ordre et parallélisme
 
 ```mermaid
 flowchart LR
-    I0["I0 Socle"] --> I1["I1 Tranche simulée"]
+    I0["I0 Socle"] --> I1["I1 Tranche simulée + interface"]
     I1 --> I2["I2 Matériel"]
-    I1 --> I3["I3 Externe"]
-    I2 --> I4["I4 Prévision locale"]
-    I3 --> I4
-    I4 --> I5["I5 Alertes"]
-    I2 --> I5
-    I5 --> I6["I6 Consolidation"]
+    I1 --> I3["I3 Externe + comparaison"]
+    I1 --> I4a["I4a Baseline ML"]
+    I3 --> I4a
+    I4a --> I4b["I4b Ridge"]
+    I4b --> I4c["I4c GBM + service"]
+    I4c --> I6["I6 Consolidation"]
+    I2 --> I5["I5 Alertes"]
+    I4b --> I5
+    I5 --> I6
     I3 --> I6
 ```
 
-Chemin critique : I0 → I1 → I3 → I4 → I5 → I6. I2 est parallélisable et
-remplaçable par du Wokwi ; il n'est jamais bloquant pour la démonstration.
+Chemin critique : I0 → I1 → I3 → I4a → I4b → I4c → I6. I2 (matériel) et I5
+(alertes) sont parallélisables ; I2 est remplaçable par Wokwi et n'est jamais
+bloquant pour la démonstration logicielle.
 
-## 4.5 Définition de « terminé » (tous incréments)
+## 4.4 Calendrier indicatif
+
+Plan indicatif de 15 jours ouvrés, recalé au démarrage effectif de I0. Le
+découpage importe plus que les dates : chaque ligne est une porte, pas une
+promesse.
+
+| Jour | Incrément | Sortie attendue |
+|---|---|---|
+| J1 | I0 | socle, schéma, broker |
+| J2–J4 | I1 | chaîne simulée + interface |
+| J5–J7 | I2 (et I3 en parallèle) | firmware et/ou Wokwi, connecteur externe |
+| J8–J9 | I3 | comparaison et biais |
+| J10–J11 | I4a | dataset, persistance, harnais d'évaluation |
+| J12 | I4b | Ridge comparé |
+| J13–J14 | I4c | GBM (si justifié), service, vue modèles |
+| J13–J15 | I5 (en parallèle) | alertes, scénarios, panneau |
+| Fin | I6 | tests, sécurité, rapport, démo |
+
+Marge : les week-ends et deux jours non affectés servent aux imprévus matériels
+et à la rédaction. Ils ne sont pas planifiés comme du développement.
+
+## 4.5 Ce qui se passe si le temps manque
+
+À la fin du temps disponible :
+
+1. On **s'arrête au dernier état cohérent** (aucune migration à moitié faite,
+   aucun contrat à moitié changé).
+2. On exécute la porte de l'incrément en cours et on note précisément ce qui
+   passe et ce qui ne passe pas.
+3. On produit un **bilan d'état** (tableau §4.6) : conçu, spécifié, implémenté,
+   testé, validé — par capacité.
+4. Les fonctionnalités non réalisées restent documentées **comme non
+   réalisées**, jamais comme supprimées du plan ni comme « prévues pour plus
+   tard » sans date.
+5. La démonstration est recalibrée sur ce qui fonctionne réellement.
+
+Il n'y a **pas** de règle de coupe automatique à une date donnée. La seule
+coupe légitime est celle qui préserve un état cohérent et une parole honnête.
+
+## 4.6 Bilan de fin de temps (gabarit à remplir)
+
+| Capacité | Conçu | Spécifié | Implémenté | Testé | Validé | Notes |
+|---|---|---|---|---|---|---|
+| CAP-01 Acquisition | oui | oui | | | | réel / Wokwi / simulé |
+| CAP-02 Connectivité | oui | oui | | | | tolérances de coupure |
+| CAP-03 Stockage | oui | oui | | | | volume, couverture |
+| CAP-04 Supervision | oui | oui | | | | vues disponibles |
+| CAP-05 Comparaison | oui | oui | | | | biais mesuré |
+| CAP-06 Prévision | oui | oui | | | | palier atteint (I4a/b/c) |
+| CAP-07 Alerte | oui | oui | | | | scénarios passés |
+| CAP-08 Simulation | oui | oui | | | | temps réel / accéléré |
+| CAP-09 Exploitabilité | oui | oui | | | | démarrage, sauvegarde |
+
+Règle de lecture : une case vide n'est pas un échec, c'est une information
+exacte. Une case cochée sans preuve dans le dépôt est un mensonge.
+
+## 4.7 Points de contrôle
+
+| Moment | Question à trancher | Décision possible |
+|---|---|---|
+| Fin de I1 | La chaîne simulée et l'interface tiennent-elles ? | oui → matériel + externe ; non → corriger I1, Wokwi seulement |
+| Fin de I2 | Les données réelles arrivent-elles de façon fiable ? | oui → ML sur réel ; non → ML sur sim, rapport honnête |
+| Fin de I4a | Le protocole d'évaluation est-il fiable ? | oui → Ridge ; non → corriger avant tout modèle |
+| Fin de I4b | Ridge bat-il la persistance ? | oui → tenter GBM ; non → GBM reste une expérience documentée, pas un livrable annoncé |
+| Fin de I5 | L'alerte est-elle crédible ? | oui → démo ; non → limiter à `sensor_fault` et l'annoncer |
+
+## 4.8 Définition de « terminé » (tous incréments)
 
 Un incrément n'est fermé que si :
 
@@ -164,30 +307,6 @@ Un incrément n'est fermé que si :
 2. un test automatisé couvre le comportement nominal **et** le cas d'échec
    annoncé ;
 3. la provenance `src` est correcte sur tout chemin de données touché ;
-4. `make test` et `make lint` sont verts ;
-5. le README ou la spec est à jour si un contrat a changé ;
+4. `make test`, `make test-js` et `make lint` sont verts ;
+5. le README, la spec ou le contrat sont à jour si un contrat a changé ;
 6. une démo de 2 minutes est possible sans intervention cachée.
-
-## 4.6 Plan de repli et ordre de coupe
-
-Si le retard s'accumule, couper **dans cet ordre** (du moins coûteux au plus
-structurant) :
-
-1. CAP-10 endpoint HTTP local de l'ESP32 → le diagnostic passe par les logs série.
-2. CAP-12 correction de biais apprise → garder le biais mesuré, sans correction.
-3. CAP-07 notifications Telegram → alerte persistée + bandeau dashboard.
-4. CAP-06 modèle à +1 h → ne servir que +2 h et +3 h (là où le gain est réel).
-5. CAP-11 étalonnage → documenter les offsets manuellement.
-6. CAP-05 comparaison graphique → tableau de biais numérique.
-
-**Ne jamais couper** : la provenance `src`, la validation de schéma,
-l'idempotence, la porte de I1 (chaîne simulée), le test anti-faux-positif
-d'alerte.
-
-## 4.7 Points de contrôle hebdomadaires
-
-| Fin de | Question à trancher | Décision possible |
-|---|---|---|
-| S1 | La chaîne simulée tient-elle ? | oui → passer au matériel ; non → J4 entier sur I1, Wokwi seulement |
-| S2 | Les données réelles arrivent-elles de façon fiable ? | oui → ML sur réel + sim ; non → ML sur sim, rapport honnête |
-| S3 | Le gain ML est-il démontrable ? | oui → le mettre en avant ; non → présenter les baselines et l'analyse d'écart comme résultat |

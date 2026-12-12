@@ -6,16 +6,36 @@ sur le précédent ; l'ensemble forme la référence unique du projet.
 | # | Livrable | Fichier | Répond à la question |
 |---|---|---|---|
 | 1 | System Vision | [`01-system-vision.md`](01-system-vision.md) | Pourquoi ce produit, pour qui, et à quoi ressemble le succès ? |
-| 2 | System Scope & Capabilities | [`02-system-scope-capabilities.md`](02-system-scope-capabilities.md) | Que fait le système, dans quelles limites, et qu'est-ce qui est reporté ? |
+| 2 | System Scope & Capabilities | [`02-system-scope-capabilities.md`](02-system-scope-capabilities.md) | Que doit savoir faire le système, et qu'est-ce qui est livré ? |
 | 3 | System Architecture | [`03-system-architecture.md`](03-system-architecture.md) | Quels composants, quels contrats, quels flux, quelles pannes ? |
-| 4 | Architecture Roadmap | [`04-architecture-roadmap.md`](04-architecture-roadmap.md) | Dans quel ordre construire, avec quels points de contrôle ? |
+| 4 | Architecture Roadmap | [`04-architecture-roadmap.md`](04-architecture-roadmap.md) | Dans quel ordre construire, avec quelles portes et quel bilan ? |
 | 5 | ADRs niveau système | [`05-adrs/`](05-adrs/README.md) | Quelles décisions structurantes, avec quelles alternatives écartées ? |
 | 6 | Module Specifications | [`06-module-specs/`](06-module-specs/README.md) | Comment chaque capacité est-elle implémentée et vérifiée ? |
 | 7 | Implementation Tasks | [`07-implementation-tasks.md`](07-implementation-tasks.md) | Quelle tâche précise donner à l'agent de codage, dans quel ordre ? |
 
-## Conventions d'identifiants
+## État du projet (2026-12-12)
 
-Préfixes stables, référencés de document en document (traçabilité) :
+Le projet est une **architecture cible documentée**, réalisée progressivement.
+Une capacité décrite ici n'est pas une capacité disponible.
+
+| Étape | Conçu | Spécifié | Implémenté | Testé | Validé |
+|---|---|---|---|---|---|
+| Documentation (7 livrables) | oui | — | — | — | — |
+| Socle (I0) | oui | oui | non | non | non |
+| Chaîne simulée + interface (I1) | oui | oui | non | non | non |
+| Matériel (I2) | oui | oui | non | non | non |
+| Comparaison externe (I3) | oui | oui | non | non | non |
+| Prévision locale (I4a–c) | oui | oui | non | non | non |
+| Alertes (I5) | oui | oui | non | non | non |
+| Consolidation (I6) | oui | oui | non | non | non |
+
+Vocabulaire : **conçu** (décision prise et architecture décrite), **spécifié**
+(critères d'acceptation et tests définis), **implémenté** (code exécutable),
+**testé** (tests verts), **validé** (vérifié sur données réelles, ou déclaré
+« validé sur simulation »). Le tableau vivant par capacité est tenu dans
+`04-architecture-roadmap.md` §4.6.
+
+## Conventions d'identifiants
 
 | Préfixe | Objet | Défini dans |
 |---|---|---|
@@ -36,17 +56,26 @@ Préfixes stables, référencés de document en document (traçabilité) :
    document 6 passent — pas sur déclaration.
 4. La provenance des données (`real` / `sim`) fait partie des critères de
    recette de tout élément qui touche aux mesures.
+5. Un ADR remplacé garde son fichier, avec un statut explicite ; la décision en
+   vigueur est unique.
 
 ## Matrice de traçabilité (condensée)
 
 | Capacité | Module | Décisions | Tâches |
 |---|---|---|---|
-| CAP-01 Acquisition | MOD-1 | ADR-0007, ADR-0012 | T-006, T-015 |
-| CAP-02 Connectivité | MOD-1, MOD-3 | ADR-0001, ADR-0009 | T-003, T-006 |
-| CAP-03 Stockage | MOD-4 | ADR-0002 | T-002, T-005 |
-| CAP-04 Supervision | MOD-5, MOD-6 | ADR-0003, ADR-0004 | T-007, T-008 |
-| CAP-05 Comparaison externe | MOD-5 | ADR-0005, ADR-0012 | T-009 |
-| CAP-06 Prévision locale | MOD-7 | ADR-0006 | T-010, T-011, T-012 |
-| CAP-07 Alerte | MOD-8 | ADR-0010 | T-013, T-014 |
-| CAP-08 Simulation | MOD-2 | ADR-0007, ADR-0008 | T-004 |
-| CAP-09 Exploitabilité | MOD-9 | ADR-0003, ADR-0009, ADR-0011 | T-001, T-016, T-017 |
+| CAP-01 Acquisition | MOD-1 | ADR-0007, ADR-0011, ADR-0012, ADR-0014 | T-013, T-014 |
+| CAP-02 Connectivité | MOD-1, MOD-3 | ADR-0001, ADR-0009, ADR-0014 | T-003, T-005, T-007, T-015 |
+| CAP-03 Stockage | MOD-4 | ADR-0002, ADR-0014 | T-002, T-004, T-008 |
+| CAP-04 Supervision | MOD-5, MOD-6 | ADR-0003, ADR-0013 | T-009 → T-012, T-019, T-025, T-030 |
+| CAP-05 Comparaison externe | MOD-5, MOD-6 | ADR-0005, ADR-0012 | T-017 → T-019 |
+| CAP-06 Prévision locale | MOD-7 | ADR-0006, ADR-0008 | T-020 → T-025 |
+| CAP-07 Alerte | MOD-8 | ADR-0010 | T-026 → T-030 |
+| CAP-08 Simulation | MOD-2 | ADR-0007, ADR-0008 | T-004, T-005 |
+| CAP-09 Exploitabilité | MOD-9 | ADR-0003, ADR-0009 | T-001, T-031 → T-034 |
+
+## Journal des révisions
+
+| Date | Révision |
+|---|---|
+| 2026-12-10 | Première version des 7 livrables (frontend Streamlit) |
+| 2026-12-12 | Frontend natif HTML/CSS/JS (ADR-0013, ADR-0004 remplacé) ; identité de message `(station_id, boot_id, seq)` (ADR-0014) ; progression ML explicite (ADR-0006 révisé) ; roadmap sans coupe calendaire ; sémantique de pluie clarifiée |

@@ -2,17 +2,30 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://station-meteo-locale/contracts/telemetry-v1.json",
   "title": "Télémétrie station météo v1",
-  "description": "Message publié par l'ESP32 sur meteo/{station_id}/measurements. Champs inconnus tolérés (forward compat), champs requis stricts.",
+  "description": "Message publié par l'ESP32 sur meteo/{station_id}/measurements. Identité d'un message : (station_id, boot_id, seq) — voir ADR-0014. Champs inconnus tolérés dans measurements (forward compat), champs requis stricts.",
   "type": "object",
-  "required": ["schema_version", "station_id", "seq", "ts_utc", "src", "measurements"],
+  "required": ["schema_version", "station_id", "boot_id", "seq", "ts_utc", "src", "measurements"],
   "additionalProperties": false,
   "properties": {
     "schema_version": { "const": 1 },
-    "station_id": { "type": "string", "minLength": 1, "maxLength": 64 },
-    "seq": { "type": "integer", "minimum": 0 },
+    "station_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,32}$",
+      "description": "Identifiant de station en minuscules, chiffres et tirets (1 à 32 caractères). Doit exister dans la table stations."
+    },
+    "boot_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}$",
+      "description": "Identifiant aléatoire de 32 bits tiré à chaque démarrage (4 octets hex). Avec seq, il forme l'identité stable du message, indépendante de l'horloge."
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Compteur croissant depuis le démarrage, repartant à 0 à chaque boot. Un message rejoué conserve son couple (boot_id, seq)."
+    },
     "ts_utc": {
       "type": "string",
-      "description": "Horodatage de mesure, ISO 8601 UTC, résolution seconde",
+      "description": "Horodatage de mesure, ISO 8601 UTC, résolution seconde. C'est une donnée, pas un identifiant (ADR-0014).",
       "format": "date-time",
       "pattern": "Z$"
     },
@@ -33,11 +46,18 @@
           "type": ["number", "null"],
           "minimum": 300,
           "maximum": 1100,
-          "description": "Pression ABSOLUE au niveau du capteur (ADR-0012)"
+          "description": "Pression ABSOLUE au niveau du capteur (ADR-0012). Jamais comparable directement à la pression MSL d'Open-Meteo."
         },
         "lux": { "type": ["number", "null"], "minimum": 0, "maximum": 200000 },
-        "rain_mm": { "type": ["number", "null"], "minimum": 0 },
-        "rain_detected": { "type": ["boolean", "null"] }
+        "rain_mm": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "Cumul mesuré UNIQUEMENT si un pluviomètre calibré (auget basculeur) est présent. Avec le capteur de pluie à sortie numérique/analogique standard, laisser absent/null : une surface humide n'est pas une hauteur de précipitations."
+        },
+        "rain_detected": {
+          "type": ["boolean", "null"],
+          "description": "Présence d'eau sur la surface du capteur (humidité de surface), pas une quantité."
+        }
       }
     },
     "quality": {

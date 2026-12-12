@@ -1,21 +1,29 @@
-# ADR-0004 — Streamlit plutôt qu'un frontend JavaScript
+# ADR-0004 — Streamlit pour le dashboard *(remplacé)*
 
-**Statut :** Accepté · **Date :** 2026-12-10 · **Drivers :** QA-4, QA-6
+**Statut :** Remplacé (*Superseded*) par
+[ADR-0013](ADR-0013-frontend-web-natif.md) ·
+**Date :** 2026-12-10 · **Remplacement :** 2026-12-12 ·
+**Drivers initiaux :** QA-4, QA-6
 
-## Contexte
+> **Décision historique, non applicable.** Un ADR ne se supprime pas : il
+> documente un raisonnement. La décision en vigueur est ADR-0013.
+> Ce qui reste valable ici et est repris par ADR-0013 : l'interface ne parle
+> qu'à l'API REST, jamais directement à la base.
+
+## Contexte (historique)
 
 Le dashboard doit afficher : valeurs courantes, courbes multi-grandeurs sur
 1 h/24 h/7 j, comparaison avec la prévision externe, prévision locale avec
 métriques, alertes. Un seul utilisateur, en local, sur un écran projeté en
 soutenance. Le temps de développement est la ressource rare.
 
-## Décision
+## Décision (historique)
 
 Streamlit + Plotly, consommant uniquement l'API REST (aucun accès direct à la
 base), découpé en trois vues : *Temps réel*, *Historique & comparaison*,
 *Modèles & alertes*.
 
-## Conséquences
+## Conséquences (historiques)
 
 **Positives**
 - Une page fonctionnelle en quelques heures, sans build front (npm, bundler,
@@ -33,10 +41,9 @@ base), découpé en trois vues : *Temps réel*, *Historique & comparaison*,
   pour ne pas interroger l'API en boucle.
 
 **Neutres**
-- Le dashboard reste remplaçable : il ne consomme que l'API documentée. C'est
-  la vraie protection contre ce choix.
+- Le dashboard reste remplaçable : il ne consomme que l'API documentée.
 
-## Alternatives écartées
+## Alternatives écartées (à l'époque)
 
 | Alternative | Raison |
 |---|---|
@@ -44,8 +51,18 @@ base), découpé en trois vues : *Temps réel*, *Historique & comparaison*,
 | Grafana | Très bon pour les séries, mais comparaison métier, alertes et provenance `sim/real` demandent des plugins et du provisioning |
 | Notebook avec widgets | Fragile, non démarrable en une commande, mauvaise expérience de démo |
 
-## Révision
+## Raison du remplacement (2026-12-12)
 
-Si le dashboard doit devenir multi-utilisateurs, accessible à distance ou
-personnalisable, construire une SPA sur la même API. Aucun changement côté
-plateforme.
+Le projet a aussi un objectif d'apprentissage d'ingénierie logicielle. Une
+interface HTML/CSS/JS native rend visibles la séparation client/serveur, le
+protocole HTTP, la gestion d'état et d'erreurs — ce que Streamlit masque. Le
+coût, pour trois vues simples sans framework, reste maîtrisé.
+
+**Conservé :** accès unique via l'API, interface remplaçable, méfiance envers la
+complexité frontend.
+**Abandonné :** dépendance Streamlit/Plotly, rendu piloté par des reruns
+serveur, perte de contrôle sur le DOM.
+
+## Référence
+
+Décision en vigueur : [ADR-0013](ADR-0013-frontend-web-natif.md).

@@ -21,7 +21,7 @@ valeurs : `real` et `sim`.
   `model_versions.src`.
 - La clé d'unicité inclut `src` : une mesure simulée ne peut pas écraser une
   mesure réelle au même horodatage.
-- Le dashboard affiche un badge permanent quand la source affichée est `sim`,
+- Le frontend affiche un badge permanent quand la source affichée est `sim`,
   et propose un filtre `real`/`sim`/`tous`.
 - Toute métrique ML est calculée et affichée **par provenance** ; aucun agrégat
   mixte n'est présenté comme un résultat.

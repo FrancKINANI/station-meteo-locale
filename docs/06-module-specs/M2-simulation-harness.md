@@ -24,7 +24,25 @@ message, pas un capteur cassé), rendu Wokwi (MOD-1).
 | Entrée | Config | `sim.yaml` : scénario, durée, pas, graine, vitesse |
 | Sortie | MQTT | mêmes topics et même schéma que MOD-1, `src="sim"` |
 | Sortie | Fichier | `data/sim/<scenario>_<seed>.csv` (reproductible) |
-| CLI | `python -m sim.replay --scenario rain_front --days 21 --speed 60` | `--speed` multiplie le temps |
+| CLI | `python -m sim generate …` puis `python -m sim.replay <csv> --speed 60` | génération séparée du rejeu |
+
+## Temps simulé : deux modes distincts
+
+| Mode | `ts_utc` | Rythme de publication | Usage |
+|---|---|---|---|
+| **Temps réel** (`--speed 1`) | instant présent | 1 message/60 s | démonstration live, test de l'interface « maintenant » |
+| **Rejeu accéléré** (`--speed 60`) | horodatage d'origine du scénario | 60 fois plus rapide | constituer un historique, entraîner, rejouer un front |
+
+Conséquences à assumer :
+
+- En rejeu accéléré, `age_s` calculé par l'API peut être négatif ou très grand :
+  la vue temps réel ne doit pas afficher un point de rejeu comme une mesure
+  « fraîche ». L'interface se fonde sur `received_at` pour la fraîcheur et sur
+  `ts_utc` pour les courbes.
+- Les métriques ML portent sur le temps météo (`ts_utc`), pas sur l'instant de
+  publication : un rejeu de 21 jours produit 21 jours de signal exploitable.
+- Dans les deux modes, `src="sim"` et `station_id` distinct (`sim-01` par
+  défaut) : un rejeu ne se mélange jamais aux mesures réelles (ADR-0008).
 
 ## Modèle de génération
 
@@ -46,8 +64,9 @@ luminosité).
 1. Même graine + même scénario ⇒ série **bit à bit identique** (test).
 2. Vitesse 60 ⇒ 21 jours publiés en < 60 s, sans bloquer le broker (fenêtre de
    rafale, pause entre lots).
-3. Tous les messages portent `src="sim"` et un `station_id` configurable
-   (par défaut `sim-01` pour éviter de polluer la station réelle).
+3. Tous les messages portent `src="sim"`, un `boot_id` unique par exécution de
+   rejeu et des `seq` croissants : l'identité de message reste cohérente avec
+   ADR-0014.
 4. Le CSV contient exactement les valeurs publiées, avec le même horodatage,
    pour servir de source au ML.
 
@@ -70,7 +89,7 @@ Scénario: rejeu complet
   Étant donné la plateforme démarrée
   Quand je lance make sim
   Alors la base contient >= 9000 observations src=sim
-  Et le dashboard les affiche avec le badge "sim"
+  Et le frontend les affiche avec le badge "sim"
 ```
 
 ## Tests requis

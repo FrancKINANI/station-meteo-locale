@@ -15,7 +15,7 @@ d'accès (SQLAlchemy), requêtes d'agrégat (raw / 5 min / 1 h), politique de
 rétention, script de sauvegarde/restauration, versionnage du schéma.
 
 **Exclu** : ORM riche avec migrations automatiques (Alembic reporté), cache
-applicatif (le dashboard cache côté API).
+applicatif (le frontend interroge l'API).
 
 ## Schéma
 
@@ -47,8 +47,10 @@ responsabilités :
 
 1. **`station_id` partout** : aucune table ne suppose une station unique (CAP-14
    ne demandera pas de migration).
-2. **`src` dans la clé d'unicité** : une mesure simulée ne masque jamais une
-   mesure réelle (ADR-0008).
+2. **Identité de message `(station_id, boot_id, seq)`** : la déduplication ne
+   dépend jamais de l'horodatage (ADR-0014). `src` n'est pas dans la clé : une
+   mesure simulée ne peut pas écraser une mesure réelle puisqu'elles n'ont jamais
+   la même identité ; `src` reste une dimension de requête et d'affichage.
 3. **`raw_json` conservé** : permet de recalculer la MSL si l'altitude change et
    de diagnostiquer un rejet.
 4. **Pas de type spécifique au moteur** : `TEXT` ISO 8601, `REAL`, `INTEGER`.
@@ -58,6 +60,12 @@ responsabilités :
    bloquant.
 6. **Rétention** : `external_forecasts` 30 j, `events` 90 j, `local_forecasts`
    90 j ; `observations` conservées (petit volume, valeur historique).
+7. **`rain_mm` nullable et rare** : la colonne existe, mais n'est remplie que si
+   un pluviomètre calibré est présent. Aucune contrainte ne l'oblige : une
+   détection de surface ne doit pas devenir un cumul par défaut.
+8. **Registry ML explicite** : `model_versions` porte `model_family`,
+   `train_src`, `eval_src`, les périodes et les métriques. Sans ces champs, la
+   provenance d'un modèle serait invérifiable (ADR-0008, ADR-0006).
 
 ## Critères d'acceptation
 
@@ -67,6 +75,12 @@ Scénario: initialisation idempotente
   Quand je lance init deux fois
   Alors le schéma existe une seule fois
   Et aucune erreur n'est levée
+
+Scénario: identité de message
+  Étant donné deux observations de même station et même ts_utc, seq différents
+  Quand je les insère
+  Alors la base contient deux lignes
+  Et la contrainte unique porte sur (station_id, boot_id, seq)
 
 Scénario: agrégat rapide
   Étant donné 7 jours d'observations (10 080 lignes)

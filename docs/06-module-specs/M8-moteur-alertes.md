@@ -25,12 +25,25 @@ parenthèses.
 |---|---|---|---|
 | `rain_imminent` | `rain_detected` (5 dernières min) **et** ΔP3h ≤ −0,5 hPa | warning | pluie déjà là, tendance confirmée |
 | `rain_probable` | ΔP3h ≤ −1,5 hPa (−1,0 relâchement) **et** HR ≥ 85 % (80 %) **et** (T−Td) ≤ 2 °C (3 °C) | warning | préventif, libellé « risque » |
-| `heavy_rain` | cumul estimé > 2 mm/h | critical | si capteur analogique disponible |
+| `heavy_rain` | cumul estimé > 2 mm/h — **uniquement** si un pluviomètre calibré fournit `rain_mm` ; sinon règle désactivée | critical | si capteur analogique non calibré, ne pas l'activer |
 | `sensor_fault` | aucune mesure valide depuis 15 min, ou `sensor_status=error` | info | couvre aussi l'arrêt de la station |
 | `external_rain` | probabilité Open-Meteo ≥ 60 % dans 3 h | info (affichage) | jamais notifié seul |
 
 Hystérésis : la valeur entre parenthèses est le seuil de relâchement (la
 condition doit devenir franchement fausse pour s'éteindre).
+
+**Sémantique des signaux de pluie** (à ne pas confondre) :
+
+| Signal | Signification | Usage autorisé |
+|---|---|---|
+| `rain_detected` | eau présente sur la surface du capteur | déclencher `rain_imminent`, jamais un cumul |
+| `rain_mm` | hauteur mesurée par un pluviomètre **calibré** | `heavy_rain` uniquement |
+| `ΔP3h` + HR + `T−Td` | conditions favorables à la condensation | `rain_probable`, avec libellé « risque » |
+| probabilité Open-Meteo | prévision régionale | corroboration affichée, jamais alerte seule |
+
+Une seule pression ne « prévoit » pas la pluie : la classification est une
+estimation expérimentale combinant plusieurs signaux, évaluée sur événements
+annotés (précision/rappel), pas une vérité météorologique.
 
 ## Machine à états
 
@@ -57,7 +70,7 @@ OK ─────────────────────────�
 | Entrée | `observations` (fenêtre 6 h) | moyennes, deltas calculés par le moteur |
 | Entrée | `local_forecasts` (probabilité pluie) | utilisée comme corroboration |
 | Sortie | table `alerts` | création/transition |
-| Sortie | Telegram `sendMessage` | texte court + justification + lien dashboard |
+| Sortie | Telegram `sendMessage` | texte court + justification + lien vers l'interface |
 | Sortie | logs | une ligne par évaluation de règle en cas de changement d'état |
 | API | `GET /alerts`, `POST /alerts/{id}/ack` | lecture + acquittement |
 
@@ -73,7 +86,7 @@ Tendance : pression -2,1 hPa / 3 h · HR 91 % · T-Td 1,4 °C
 
 | Cas | Réaction |
 |---|---|
-| Telegram indisponible | alerte persistée, `notify_status=failed`, retry 3× ; visible au dashboard quoi qu'il arrive |
+| Telegram indisponible | alerte persistée, `notify_status=failed`, retry 3× ; visible dans l'interface quoi qu'il arrive |
 | Données manquantes | règles neutralisées sauf `sensor_fault` (c'est son rôle) |
 | Prévision locale absente | règles purement physiques appliquées ; pas de blocage |
 | Redémarrage pendant PENDING | l'état repart de zéro (acceptable) ou est restauré si persisté — test dédié |

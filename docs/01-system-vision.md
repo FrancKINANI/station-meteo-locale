@@ -23,7 +23,7 @@ le microclimat, rend l'écart visible, et teste si une prévision **très courte
 
 | Acteur | Besoin | Interaction |
 |---|---|---|
-| Observateur / étudiant | Voir l'état actuel et l'historique du site | Dashboard |
+| Observateur / étudiant | Voir l'état actuel et l'historique du site | Interface web |
 | Décideur local (agriculteur, organisateur) | Être prévenu d'un risque de pluie imminent | Alerte Telegram + bandeau |
 | Enseignant / évaluateur | Vérifier la chaîne complète et la rigueur méthodologique | Démo, rapport, dépôt |
 | Mainteneur (le même étudiant, plus tard) | Ajouter un capteur ou un modèle sans refonte | Architecture modulaire + specs |
@@ -31,10 +31,15 @@ le microclimat, rend l'écart visible, et teste si une prévision **très courte
 
 ## 1.3 Proposition de valeur
 
-> Une station à moins de 60 € qui rend visible le microclimat d'un site,
-> compare ce qu'elle mesure à ce que la météo annonce, et alerte quand les
-> signaux locaux convergent vers la pluie — avec une provenance des données
-> explicite à chaque étape.
+> Une station à faible coût (cible de conception : ≤ 60 € de nomenclature) qui
+> rend visible le microclimat d'un site, compare ce qu'elle mesure à ce que la
+> météo annonce, et signale quand les signaux locaux convergent vers la pluie —
+> avec une provenance des données explicite à chaque étape.
+
+Le coût est une **cible de conception**, pas une garantie : le matériel peut
+être fourni par l'établissement, partiellement disponible, ou remplacé par de
+la simulation. Un dépassement de budget documenté n'invalide pas le prototype ;
+une promesse de coût non tenue et non dite, si.
 
 ## 1.4 Vision en une phrase
 
@@ -43,19 +48,22 @@ courte échéance et alerter sans crier au loup.**
 
 ## 1.5 Objectifs et indicateurs de succès
 
-Les cibles sont fixées *a priori* pour éviter de rationaliser après coup. Une
-cible non atteinte est un résultat documenté, pas un échec caché.
+Trois familles distinctes, à ne pas confondre : ce que l'on **conçoit**, ce que
+l'on **valide expérimentalement**, et ce que l'on **obtient réellement**. Les
+cibles sont fixées *a priori* pour éviter de rationaliser après coup.
+
+### 1.5.1 Objectifs de conception
 
 | # | Objectif | Indicateur | Cible v1 |
 |---|---|---|---|
-| O1 | Chaîne bout-en-bout fonctionnelle | mesure → dashboard en conditions nominales | latence p95 < 30 s, 0 perte sur 1 h de test |
+| O1 | Chaîne bout-en-bout fonctionnelle | mesure → interface web en conditions nominales | latence p95 < 30 s, 0 perte sur 1 h de test |
 | O2 | Mesures plausibles | comparaison capteur / référence (station voisine ou thermomètre) | écart T ≤ 1,5 °C, HR ≤ 5 %, P ≤ 1,5 hPa |
 | O3 | Fiabilité de collecte | taux de créneaux attendus effectivement stockés sur 72 h | ≥ 95 % |
 | O4 | Prévision court terme utile | MAE à +3 h vs persistance (même jeu de test) | gain ≥ 15 % sur T, ≥ 20 % sur P |
 | O5 | Prévision à +1 h | MAE comparée à la persistance | non dégradée (> 0 % de gain accepté : c'est le régime où la persistance est forte) |
 | O6 | Détection pluie | précision / rappel sur événements annotés | précision ≥ 0,7 ; rappel ≥ 0,5 ; délai d'alerte ≥ 15 min avant la première mesure de pluie |
 | O7 | Bruit d'alerte | alertes non confirmées / alertes émises | ≤ 20 % |
-| O8 | Coût | nomenclature matérielle | ≤ 60 € (hors carte de développement fournie) |
+| O8 | Coût | nomenclature matérielle (cible de conception) | ≤ 60 € hors carte de développement fournie |
 | O9 | Services | dépendances payantes | 0 € (Open-Meteo, Telegram, Docker, SQLite) |
 | O10 | Traçabilité | part des mesures étiquetées `src` et des métriques séparées sim/réel | 100 % |
 
@@ -65,11 +73,50 @@ un baseline difficile à battre sur une variable lente. Le gain attendu se situe
 physiquement informative. Le rapport doit présenter le *skill score* par horizon,
 pas une moyenne unique qui masquerait ce fait.
 
+### 1.5.2 Critères de validation expérimentale
+
+Ces critères disent ce qui compte comme **preuve**, indépendamment de la
+quantité de temps disponible.
+
+| # | Ce qui est validé | Méthode | Seuil de recevabilité |
+|---|---|---|---|
+| V1 | La chaîne de collecte transmet sans perte | 72 h de fonctionnement, comptage des créneaux | couverture ≥ 95 % |
+| V2 | Les mesures sont plausibles | comparaison à une référence (thermomètre, station voisine) | écarts du tableau O2 |
+| V3 | L'interface reflète l'état réel | injection d'une mesure connue, vérification à l'écran | latence p95 < 30 s, valeur exacte |
+| V4 | Le protocole ML ne fuit pas | test de séparation chronologique, inspection des features | aucun accès à `t+h` |
+| V5 | Le modèle apporte un gain | MAE test vs persistance, par horizon | gain ≥ 15 % en T à +3 h, ≥ 20 % en P |
+| V6 | L'alerte discrimine | scénarios `rain_front` / `stable` rejoués | 1 alerte / 0 alerte |
+| V7 | La provenance est fiable | audit des données : `src` déclaré, badge UI, métadonnées modèle | 100 % |
+
+**Un résultat négatif est un résultat.** Si le modèle ne dépasse pas la
+persistance à un horizon, la conclusion correcte est « la persistance suffit à
+cet horizon sur ces données », pas « le modèle a été abandonné ». C'est
+exactement l'information que le projet cherche à produire.
+
+### 1.5.3 Résultats obtenus (à remplir en fin de projet)
+
+| Élément | Valeur mesurée | Provenance des données | Date | Commentaire |
+|---|---|---|---|---|
+| Couverture de collecte (72 h) | — | — | — | |
+| MAE T +1 h (persistance / Ridge / GBM) | — | — | — | |
+| MAE T +3 h (persistance / Ridge / GBM) | — | — | — | |
+| MAE P +3 h (persistance / Ridge / GBM) | — | — | — | |
+| Précision / rappel pluie | — | — | — | |
+| Alertes émises / confirmées | — | — | — | |
+| Jours de données réelles disponibles | — | — | — | |
+
+Ce tableau est le seul endroit où l'on annonce des chiffres comme acquis. Tant
+qu'il contient « — », aucune performance n'est revendiquée.
+
 ## 1.6 Périmètre de la vision (et non-objectifs)
 
+La vision décrit l'**architecture cible**, pas l'état livré. La réalisation est
+progressive, par incréments validés (document 4) ; le document 2 distingue ce
+qui est conçu, spécifié, implémenté et validé.
+
 Dans la vision v1 : observation locale continue, transport fiable, stockage
-historique, supervision, comparaison avec l'API, prévision statistique 1–3 h,
-alerte pluie avec anti-rebond, mode simulation assumé.
+historique, supervision web, comparaison avec l'API, prévision statistique
+1–3 h, alerte pluie avec anti-rebond, mode simulation assumé.
 
 Hors vision v1, explicitement :
 
@@ -84,11 +131,11 @@ Hors vision v1, explicitement :
 
 | # | Hypothèse | Si elle est fausse |
 |---|---|---|
-| H1 | Un ESP32 + DHT22 + BMP280 + capteur de pluie + LDR sont disponibles (école ou achat ≤ 60 €) | Mode Wokwi + rejeu simulé ; la chaîne logicielle reste démontrable (ADR-0007) |
+| H1 | **Certains** capteurs pourront être disponibles (école ou achat), pas nécessairement tous | Le système est conçu pour fonctionner en configuration simulée ; les capteurs réellement disponibles s'ajoutent sans refonte (payload extensible, `src` explicite) |
 | H2 | Le broker et la base tournent sur un poste ou un Raspberry Pi accessible en Wi-Fi local | Déploiement sur le poste de développement, même code |
-| H3 | 3 semaines produisent ≥ 7 jours de données utiles | Seuils ML (`ML_MIN_DAYS`) paramétrables ; entraînement sur données simulées *clairement étiquetées* |
+| H3 | La quantité de données dépend de la durée réelle de fonctionnement de la station, pas du calendrier du projet | Le pipeline et les algorithmes sont validés sur données simulées ; toute performance est déclarée « sur simulation » et ne vaut pas validation terrain |
 | H4 | Open-Meteo reste gratuit et sans clé | Connecteur abstrait : substitution d'un autre fournisseur sans impact sur le reste (ADR-0005) |
-| H5 | L'utilisateur peut exposer un webhook sortant (Telegram) | Alerte visible dans le dashboard + journal, notification optionnelle |
+| H5 | L'utilisateur peut exposer un webhook sortant (Telegram) | Alerte visible dans l'interface web + journal, notification optionnelle |
 
 ## 1.8 Risques majeurs
 
@@ -96,21 +143,21 @@ Hors vision v1, explicitement :
 |---|---|---|---|
 | Matériel indisponible ou défaillant | Pas de mesures réelles | Moyenne | Wokwi + générateur de séries réalistes dès la semaine 1 ; `src=sim` |
 | Données insuffisantes pour entraîner | Modèle sans valeur | Élevée | Baselines d'abord ; rapport de skill honnête ; apprentissage sur delta, features physiques |
-| Dérive du périmètre (dashboard « joli » avant que ça marche) | Retard sur le cœur | Moyenne | Roadmap en tranches verticales, dashboard minimal en I1 |
+| Dérive du périmètre (interface web « joli » avant que ça marche) | Retard sur le cœur | Moyenne | Roadmap en tranches verticales, interface minimaliste en I1 |
 | Fuite de secrets dans le dépôt | Faute éliminatoire | Faible | `.env`/`secrets.h` ignorés, contrôle avant rendu, ADR-0009 |
 | Confusion simulation / réel dans le rapport | Perte de crédibilité | Moyenne | Champ `src` obligatoire, badge UI, métriques séparées (ADR-0008) |
 | Capteur de pluie à sortie binaire mal exploité | Fausses alertes | Moyenne | Utiliser aussi la tendance de pression et l'écart de point de rosée ; hystérésis (ADR-0010) |
 
 ## 1.9 Critères de réussite de la démonstration
 
-1. Une mesure publiée par l'ESP32 (ou Wokwi) apparaît dans le dashboard en
+1. Une mesure publiée par l'ESP32 (ou Wokwi) apparaît dans l'interface web en
    moins de 30 s, avec sa provenance affichée.
 2. L'historique de 72 h s'affiche et les agrégats répondent en moins d'une
    seconde.
 3. La courbe des prévisions Open-Meteo est superposée aux mesures, et l'écart
    (biais local) est lisible.
-4. Une prévision locale à +3 h est affichée avec son intervalle ou son erreur
-   de validation, comparée à la persistance.
+4. Une prévision locale à +3 h est affichée avec son erreur de validation et son
+   *skill score* par rapport à la persistance.
 5. Une alerte pluie se déclenche sur un scénario de test reproductible, et une
    situation stable ne la déclenche pas (test anti-faux-positif).
 6. Le rapport distingue explicitement mesures réelles et données simulées.

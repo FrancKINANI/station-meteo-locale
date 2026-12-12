@@ -1,4 +1,4 @@
-.PHONY: help setup up down passwd db ingest api dash sim test lint backup clean
+.PHONY: help setup up down passwd db ingest api frontend-dev sim test test-js lint backup clean
 
 SIM_SCENARIO ?= rain_front
 SIM_SEED ?= 42
@@ -11,8 +11,8 @@ help:
 	@echo "passwd  crée deploy/mosquitto/passwd (interactif)"
 	@echo "db      initialise la base SQLite"
 	@echo "ingest  worker MQTT → base"
-	@echo "api     API FastAPI sur :8000"
-	@echo "dash    dashboard Streamlit sur :8501"
+	@echo "api     API + frontend sur :8000"
+	@echo "frontend-dev  frontend seul sur :8080 (CORS requis)"
 	@echo "sim     rejoue un historique simulé dans le broker"
 	@echo "backup  copie cohérente de la base"
 	@echo "clean   supprime base, données simulées et caches"
@@ -44,8 +44,11 @@ ingest:
 api:
 	uv run uvicorn services.api.main:app --reload --port 8000
 
-dash:
-	uv run streamlit run dashboard/app.py
+frontend-dev:
+	uv run python -m http.server 8080 --directory frontend
+
+test-js:
+	node --test frontend/test
 
 sim:
 	@mkdir -p data/sim

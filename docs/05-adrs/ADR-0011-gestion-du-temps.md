@@ -12,7 +12,7 @@ dérive, et repart de 1970 à chaque coupure.
 ## Décision
 
 1. **Une seule échelle de temps : UTC.** Aucun horodatage local en base.
-   L'affichage local est une responsabilité du dashboard (`STATION_TZ`).
+   L'affichage local est une responsabilité du frontend (`STATION_TZ`).
 2. **Station** : synchronisation NTP au démarrage puis toutes les heures ;
    si NTP échoue, la station publie quand même avec `quality_flags` signalant
    l'absence de synchronisation (mieux qu'un silence).
@@ -23,7 +23,10 @@ dérive, et repart de 1970 à chaque coupure.
    `|received_at − ts_utc| > 120 s`, la mesure est stockée avec
    `quality_flags = clock_skew` ; l'affichage « temps réel » se fonde sur
    `received_at`, les analyses sur `ts_utc`.
-5. **Alignement externe** : l'interpolation des prévisions horaires vers les
+5. **L'horodatage n'est pas une identité** : la déduplication utilise
+   `(station_id, boot_id, seq)` (ADR-0014). Une correction NTP ou une seconde
+   partagée par deux mesures ne crée ni doublon ni perte.
+6. **Alignement externe** : l'interpolation des prévisions horaires vers les
    minutes se fait en UTC, sans décalage implicite.
 
 ## Conséquences
@@ -37,7 +40,7 @@ dérive, et repart de 1970 à chaque coupure.
 
 **Négatives**
 - Conversion systématique à l'affichage : une erreur de fuseau est possible,
-  d'où un seul point de conversion côté dashboard.
+  d'où un seul point de conversion côté frontend.
 - Le tampon de messages rejoués arrive « en retard » : l'ingestion doit
   accepter des `ts_utc` anciens et ne pas les marquer comme hors ligne.
 - Les tests doivent figer le temps (`freezegun`) pour être déterministes.

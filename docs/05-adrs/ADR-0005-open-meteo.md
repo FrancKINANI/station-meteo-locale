@@ -13,7 +13,7 @@ Open-Meteo a été présenté en cours (séance 4).
 
 Open-Meteo (`/v1/forecast`, modèles par défaut) est l'unique source externe,
 interrogée par la plateforme **toutes les 30 minutes**, jamais par le firmware
-ni par le dashboard, avec un connecteur isolé (`services/api/connectors/open_meteo.py`)
+ni par le frontend, avec un connecteur isolé (`services/api/connectors/open_meteo.py`)
 et une table de stockage historique des récupérations.
 
 Paramètres : `hourly=temperature_2m,relative_humidity_2m,pressure_msl,precipitation,precipitation_probability,weather_code`,

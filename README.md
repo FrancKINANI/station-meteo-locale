@@ -1,41 +1,51 @@
 # Station météo locale intelligente et prévision à court terme
 
-Prototype de chaîne IoT complète : ESP32 + capteurs → MQTT → stockage →
-supervision → prévision à court terme (1–3 h) et alerte pluie.
+Prototype de chaîne IoT : ESP32 + capteurs → MQTT → stockage → interface web →
+prévision à court terme (1–3 h) et alerte pluie.
 
 **Module :** IoT — EFM · **École IA & ML 2026-2027** · **Durée :** 3 semaines
 
-## Statut
+> **État : architecture cible documentée, réalisation progressive.**
+> Rien n'est encore implémenté (à la date du 2026-12-12). Les fonctionnalités
+> décrites ci-dessous sont **conçues et spécifiées**, pas opérationnelles.
+> Le bilan d'état tenu dans `docs/04-architecture-roadmap.md` §4.6 dit ce qui
+> est réellement implémenté, testé et validé.
 
-| Livrable d'architecture | État |
-|---|---|
-| 1. System Vision | ✅ `docs/01-system-vision.md` |
-| 2. System Scope & Capabilities | ✅ `docs/02-system-scope-capabilities.md` |
-| 3. System Architecture | ✅ `docs/03-system-architecture.md` |
-| 4. Architecture Roadmap | ✅ `docs/04-architecture-roadmap.md` |
-| 5. ADRs niveau système | ✅ `docs/05-adrs/` |
-| 6. Module Specifications | ✅ `docs/06-module-specs/` |
-| 7. Implementation Tasks | ✅ `docs/07-implementation-tasks.md` |
+## Livrables d'architecture (terminés)
 
-Implémentation : à démarrer par la tâche `T-001` (voir document 7).
+| # | Livrable | État | Fichier |
+|---|---|---|---|
+| 1 | System Vision | ✅ | `docs/01-system-vision.md` |
+| 2 | System Scope & Capabilities | ✅ | `docs/02-system-scope-capabilities.md` |
+| 3 | System Architecture | ✅ | `docs/03-system-architecture.md` |
+| 4 | Architecture Roadmap | ✅ | `docs/04-architecture-roadmap.md` |
+| 5 | ADRs niveau système (14) | ✅ | `docs/05-adrs/` |
+| 6 | Module Specifications (9) | ✅ | `docs/06-module-specs/` |
+| 7 | Implementation Tasks (34) | ✅ | `docs/07-implementation-tasks.md` |
+
+Implémentation : à démarrer par la tâche `T-001` (document 7).
 
 ## Le problème
 
 Les prévisions publiques sont régionales ; le microclimat d'un site (exposition,
 bâti, végétation) s'en écarte. Une station locale à faible coût apporte une
-observation continue et permet de tester si des modèles simples, entraînés sur
-ces observations, apportent une information utile à 1–3 h — et de mesurer
-l'écart avec la prévision officielle.
+observation continue et permet de tester si des modèles simples, entraînés
+dessus, apportent une information utile à 1–3 h — et de mesurer l'écart avec la
+prévision officielle.
 
-## Architecture en une image
+## Architecture
 
 ```
-ESP32 (Wokwi ou réel)──MQTT──► Mosquitto ► Worker d'ingestion ► SQLite
-                                     │                            │
-                              Open-Meteo (HTTP) ──► FastAPI ◄──────┘
-                                                       │
-                                          Streamlit (dashboard, alertes)
+ESP32 (Wokwi ou réel) ──MQTT──► Mosquitto ► Ingestion ► SQLite
+                                                          │
+                                    Open-Meteo (HTTP) ──► FastAPI ◄── SQLite
+                                                          │
+                                              Frontend web HTML/CSS/JS
+                                              (navigateur, HTTP/JSON)
 ```
+
+Le frontend est servi par FastAPI sur `/` (même origine, pas de CORS) et ne
+parle qu'à l'API : aucun accès direct à SQLite, aucun identifiant MQTT.
 
 Détail, contrats et modes de défaillance : `docs/03-system-architecture.md`.
 
@@ -44,48 +54,57 @@ Détail, contrats et modes de défaillance : `docs/03-system-architecture.md`.
 | Couche | Choix | ADR |
 |---|---|---|
 | Firmware | ESP32, Arduino/PlatformIO, Wokwi + matériel réel | ADR-0007 |
-| Transport | MQTT QoS 1 + endpoint HTTP local de secours | ADR-0001 |
+| Transport | MQTT QoS 1 (Mosquitto) + endpoint HTTP local de secours | ADR-0001 |
 | Stockage | SQLite (WAL), schéma portable Postgres | ADR-0002 |
-| Services | Python : worker d'ingestion + FastAPI | ADR-0003 |
-| Dashboard | Streamlit + Plotly | ADR-0004 |
+| Services | Python : worker d'ingestion + API FastAPI | ADR-0003 |
+| Interface | HTML + CSS + JavaScript natifs (modules ES, sans build, sans framework) | ADR-0013 |
+| Échange UI/API | HTTP/JSON, uniquement via l'API ; aucun accès base côté navigateur | ADR-0013 |
 | Prévisions externes | Open-Meteo (gratuit, sans clé) | ADR-0005 |
-| ML | deltas + Gradient Boosting, baselines d'abord | ADR-0006 |
+| ML | persistance → Ridge → HistGradientBoosting si justifié | ADR-0006 |
 | Alertes | machine à états + hystérésis + Telegram | ADR-0010 |
+| Identité des mesures | `(station_id, boot_id, seq)` | ADR-0014 |
 
-## Démarrage
+## Démarrage (après implémentation de I0)
 
 ```bash
 make setup                      # uv sync + .env
 make passwd                     # comptes MQTT (une fois)
-make up                         # broker
+make up                         # broker Mosquitto
 make db                         # schéma SQLite
-make sim                        # rejoue 3 semaines de données simulées
-make api                        # http://localhost:8000/docs
-make dash                       # http://localhost:8501
+make sim                        # rejoue 21 jours de données simulées
+make api                        # API + interface sur http://localhost:8000
+```
+
+Mode « interface seule » (pendant le développement du frontend) :
+
+```bash
+make frontend-dev               # http://localhost:8080 — exige CORS_ORIGINS
 ```
 
 ## Structure
 
 ```
 contracts/        schéma JSON du message de télémétrie (source de vérité)
+frontend/         interface web native (index.html, src/js, src/css, test)
 firmware/         croquis ESP32 (src/) + projet Wokwi (wokwi/)
-services/         common (config, DB) · ingest (MQTT→DB) · api (REST)
-dashboard/        application Streamlit
+services/         common (config, DB, unités) · ingest (MQTT→DB) · api (REST + statique)
 ml/               features, entraînement, artefacts versionnés
 sim/              générateur et rejeu de données simulées
 deploy/           configuration du broker
-tests/            tests unitaires et d'intégration
+tests/            tests Python unitaires et d'intégration
 docs/             les 7 livrables d'architecture
 ```
 
 ## Règle de provenance (non négociable)
 
 Toute donnée porte `src = real | sim`. Une mesure Wokwi ou générée est
-**toujours** `sim`. Le dashboard affiche la provenance et les métriques ML sont
-calculées par provenance. Aucun résultat simulé n'est présenté comme une mesure
-de terrain (voir ADR-0008, `docs/01-system-vision.md` §7).
+**toujours** `sim`. L'interface affiche la provenance, et les métriques ML sont
+calculées et présentées par provenance. Un modèle entraîné sur des données
+simulées n'est jamais servi pour des mesures réelles.
 
-## Licence et secrets
+## Sécurité
 
 Aucun secret dans le dépôt : `.env` et `firmware/include/secrets.h` sont
-ignorés par Git. Le broker n'est jamais exposé sur Internet.
+ignorés par Git. Le broker est authentifié avec ACL et n'est pas exposé sur
+Internet. L'API est en lecture (seul l'acquittement d'alerte écrit) et CORS est
+une liste blanche, vide par défaut.

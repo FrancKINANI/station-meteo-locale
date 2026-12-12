@@ -20,7 +20,7 @@ qui rendrait toute analyse et tout modèle absurdes.
 - Le calcul est centralisé (`services/common/units.py`) et testé (au niveau de
   la mer, l'altitude nulle doit redonner la même valeur ; altitude connue →
   valeur attendue).
-- L'API expose les deux champs ; le dashboard affiche la MSL par défaut et
+- L'API expose les deux champs ; le frontend affiche la MSL par défaut et
   l'absolue dans la vue diagnostic.
 - Les features ML de tendance utilisent la MSL (comparable, homogène) ; la
   tendance étant identique sur une courte durée, le choix ne crée pas

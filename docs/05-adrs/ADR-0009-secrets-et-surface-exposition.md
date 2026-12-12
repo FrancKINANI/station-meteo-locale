@@ -28,6 +28,12 @@ identifiants MQTT et un jeton Telegram. Le dépôt peut être rendu public.
    SQL construit à partir d'une entrée.
 7. **Contrôle avant rendu** : `grep` de motifs de secrets + vérification que
    `.env` et `secrets.h` ne sont pas suivis par Git (`git ls-files`).
+8. **Frontend sans secret** : le navigateur ne reçoit aucun identifiant MQTT,
+   aucune URL interne de base, aucun jeton. Il n'appelle que l'API (ADR-0013).
+9. **CORS explicite** : liste blanche `CORS_ORIGINS`, vide par défaut. En mode
+   nominal, le frontend est servi par FastAPI sur la même origine, donc aucune
+   entrée CORS n'est nécessaire. Le mode `frontend-dev` (`:8080`) exige une
+   entrée explicite — jamais `*`.
 
 ## Conséquences
 
@@ -48,6 +54,10 @@ identifiants MQTT et un jeton Telegram. Le dépôt peut être rendu public.
 **Neutres**
 - Les journaux ne contiennent jamais de secret : les messages d'erreur de
   connexion sont expurgés.
+- Un accès au frontend depuis un autre appareil du réseau local n'est pas
+  authentifié en v1 : le déploiement est documenté comme « réseau de
+  confiance ». Une exposition au-delà impose un reverse proxy authentifié
+  (hors périmètre).
 
 ## Alternatives écartées
 

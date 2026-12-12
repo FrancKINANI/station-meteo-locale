@@ -12,7 +12,7 @@ règles de validation.
 ## Décision
 
 Un seul dépôt Python (`services/common`, `services/ingest`, `services/api`,
-`ml`, `dashboard`, `sim`), un seul environnement (`uv`), deux points d'entrée
+`ml`, `frontend`, `sim`), un seul environnement (`uv`), deux points d'entrée
 exécutables séparément : `python -m services.ingest.worker` et
 `uvicorn services.api.main:app`. Les modèles SQLAlchemy, la config
 `pydantic-settings` et le validateur de contrat vivent dans `services/common`.
