@@ -25,6 +25,12 @@ Seuil de remplacement : `MAE_palier_n < 0,98 × MAE_palier_(n−1)` sur le test
 chronologique, à l'horizon concerné. Sinon, le palier est documenté comme non
 concluant et le précédent reste servi.
 
+Deux seuils différents, à ne pas confondre : **2 %** est le critère de
+*sélection* entre paliers (un gain réel mais modeste suffit à retenir un
+modèle) ; **15–20 %** (document 1, O4/V5) est la cible de *réussite* du projet.
+Un modèle peut donc être retenu et la cible de gain manquée — le rapport doit
+dire les deux.
+
 ## Périmètre
 
 **Inclus** : dataset builder, baselines, Ridge, GBM, validation walk-forward,
