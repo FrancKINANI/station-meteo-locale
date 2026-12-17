@@ -47,8 +47,11 @@ frontend/
 
 | Élément | Route | Règle |
 |---|---|---|
-| Cartes T / HR / P(MSL) / lux | `/api/v1/observations/latest` | `null` ⇒ « — », jamais `0` |
-| État pluie | `rain_detected` | deux libellés distincts : « pluie détectée » / « sec » |
+| Cartes température / HR | `/api/v1/observations/latest` | DHT11, résolution et provenance affichées dans l'aide contextuelle |
+| Pression | `/api/v1/observations/latest` | actuellement indisponible, afficher « capteur absent » ; aucune valeur issue d'Open-Meteo en carte observation locale |
+| Lumière | `/api/v1/observations/latest` | afficher ADC brut ou indice relatif clairement nommé ; `lux` uniquement après calibration photométrique |
+| État MH-RD | `rain_detected`, `rain_plate_adc` | « eau détectée sur la plaque » / « aucune détection » ; ne jamais afficher mm |
+| Gaz | diagnostic qualité | afficher « référence à identifier » et aucune valeur ni unité |
 | Fraîcheur | `age_s` | vert < 120 s, orange < 600 s, rouge + « hors ligne » au-delà |
 | Tendance 3 h | `/api/v1/observations?agg=5m` | flèche + delta chiffré, ou « tendance indisponible » |
 | Sparklines 6 h | idem | une par grandeur, axe en heure locale |
@@ -58,7 +61,8 @@ frontend/
 ### 2. Historique & comparaison
 
 - Sélecteur 1 h / 6 h / 24 h / 7 j ; filtre `real` / `sim` / tous.
-- Courbes : température + humidité (double axe), pression, luminosité ; pluie en
+- Courbes : température + humidité (double axe), pression et luminosité si
+  disponibles (unités et sémantique explicites) ; pluie en
   événements (barres), pas en courbe continue (une détection n'est pas une
   intensité).
 - Superposition mesure ↔ Open-Meteo via `/api/v1/comparison`, avec le **biais

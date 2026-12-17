@@ -6,15 +6,17 @@
 
 Le matériel dépend des composants fournis par l'établissement. Le
 développement doit avancer même sans carte sous la main, et la démonstration
-doit rester possible si un capteur manque. Wokwi simule l'ESP32, le DHT22, le
-BMP280 et des entrées analogiques.
+doit rester possible si un capteur manque. Wokwi simule l'ESP32 et certaines
+entrées. L'inventaire réel confirmé est DHT11, LDR et MH-RD ; aucun BMP280 ni
+capteur gaz identifié n'est disponible.
 
 ## Décision
 
 - Firmware en **C++ Arduino via PlatformIO** (gestion des dépendances et des
   environnements par fichier, reproductible ailleurs qu'à l'IDE Arduino).
 - Deux environnements : `esp32dev` (carte réelle) et `wokwi` (même code,
-  capteurs simulés par `SIM_MODE=1`).
+  générateur `SIM_MODE=1`). Le diagramme Wokwi illustre les composants
+  effectivement simulés ; il ne valide pas le câblage matériel réel.
 - `SIM_MODE` est un **drapeau de compilation** qui remplace la lecture physique
   par un générateur interne plausible (cycles diurnes, bruit, fronts), mais
   conserve **toute** la chaîne réseau, l'horodatage et le contrat du message.
@@ -56,3 +58,12 @@ BMP280 et des entrées analogiques.
 Si le matériel réel est disponible dès J2, réduire le temps Wokwi au seul
 diagramme de secours. L'inverse (tout Wokwi) reste acceptable pour la note
 logicielle, à condition de l'annoncer.
+
+## Révision matérielle (2026-12-17)
+
+La configuration de compilation et le diagramme ne doivent plus présenter le
+DHT22/BMP280 comme inventaire réel. I2 utilise le DHT11 disponible ; la pression
+locale reste indisponible, les valeurs simulées de pression restent `src=sim`,
+et les lectures physiques ne sont jamais remplacées par celles du simulateur.
+Le brochage et les niveaux électriques restent à confirmer sur les variantes
+exactes de carte/modules (ADR-0015).

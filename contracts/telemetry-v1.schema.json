@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://station-meteo-locale/contracts/telemetry-v1.json",
   "title": "Télémétrie station météo v1",
-  "description": "Message publié par l'ESP32 sur meteo/{station_id}/measurements. Identité d'un message : (station_id, boot_id, seq) — voir ADR-0014. Champs inconnus tolérés dans measurements (forward compat), champs requis stricts.",
+  "description": "Message publié par l'ESP32 sur meteo/{station_id}/measurements. Identité d'un message : (station_id, boot_id, seq) — ADR-0014. Extensions optionnelles additives documentées par ADR-0015 ; aucune propriété inconnue n'est interprétée sans sémantique explicite. Aucun champ de mesure de gaz n'est défini avant identification du capteur et documentation de son unité et de sa sémantique.",
   "type": "object",
   "required": ["schema_version", "station_id", "boot_id", "seq", "ts_utc", "src", "measurements"],
   "additionalProperties": false,
@@ -38,6 +38,7 @@
     "fw": { "type": "string", "maxLength": 20 },
     "measurements": {
       "type": "object",
+      "description": "Les mesures absentes restent nulles ou omises. La pression locale, le gaz non identifié et les lux non calibrés ne doivent pas être fabriqués.",
       "additionalProperties": true,
       "properties": {
         "temperature_c": { "type": ["number", "null"], "minimum": -40, "maximum": 60 },
@@ -48,15 +49,38 @@
           "maximum": 1100,
           "description": "Pression ABSOLUE au niveau du capteur (ADR-0012). Jamais comparable directement à la pression MSL d'Open-Meteo."
         },
-        "lux": { "type": ["number", "null"], "minimum": 0, "maximum": 200000 },
+        "lux": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 200000,
+          "description": "Déprécié en v1 : réservé à des lux effectivement calibrés. Ne pas remplir avec un ADC brut ou une conversion approximative. Rester null/absent tant qu'une calibration traçable n'existe pas."
+        },
+        "light_adc_raw": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 4095,
+          "description": "Code brut ADC 12 bits de la chaîne LDR ; dépend du montage, de l'ESP32 et de ses réglages, ce n'est ni une unité photométrique ni une valeur lux."
+        },
+        "light_relative": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Indice relatif sans unité obtenu par calibration locale de l'ADC ; 0 = référence sombre et 1 = référence éclairée de la procédure documentée. Non comparable entre stations sans calibration commune."
+        },
         "rain_mm": {
           "type": ["number", "null"],
           "minimum": 0,
-          "description": "Cumul mesuré UNIQUEMENT si un pluviomètre calibré (auget basculeur) est présent. Avec le capteur de pluie à sortie numérique/analogique standard, laisser absent/null : une surface humide n'est pas une hauteur de précipitations."
+          "description": "Pour src=real : cumul mesuré uniquement avec un pluviomètre calibré (auget basculeur). Pour src=sim : valeur synthétique éventuelle, jamais une mesure physique. Le MH-RD doit laisser ce champ absent/null : une surface humide n'est pas une hauteur de précipitations."
         },
         "rain_detected": {
           "type": ["boolean", "null"],
-          "description": "Présence d'eau sur la surface du capteur (humidité de surface), pas une quantité."
+          "description": "Détection binaire d'eau sur la surface selon le seuil du comparateur DO, après vérification de polarité ; pas une quantité de pluie."
+        },
+        "rain_plate_adc": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 4095,
+          "description": "Code brut ADC 12 bits de AO du MH-RD. Indique la réponse électrique de la plaque selon son état, la polarité et le montage ; ne représente jamais des millimètres ni une intensité de pluie."
         }
       }
     },
@@ -69,6 +93,22 @@
         "sensor_status": {
           "type": "string",
           "enum": ["ok", "partial", "error"]
+        },
+        "clock_status": {
+          "type": "string",
+          "enum": ["synced", "unsynced", "holdover"],
+          "description": "État de synchronisation UTC de la station ; ne remplace pas ts_utc ni received_at."
+        },
+        "sensor_health": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dht11": { "type": "string", "enum": ["ok", "error", "disabled"] },
+            "mh_rd": { "type": "string", "enum": ["ok", "error", "disabled"] },
+            "ldr": { "type": "string", "enum": ["ok", "error", "disabled"] },
+            "gas": { "type": "string", "enum": ["pending_identification", "disabled", "error", "ok"] }
+          },
+          "description": "Diagnostic par capteur ; gas reste pending_identification jusqu'à caractérisation et intégration documentées."
         }
       }
     }

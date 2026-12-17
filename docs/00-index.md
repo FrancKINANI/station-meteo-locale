@@ -13,7 +13,11 @@ sur le précédent ; l'ensemble forme la référence unique du projet.
 | 6 | Module Specifications | [`06-module-specs/`](06-module-specs/README.md) | Comment chaque capacité est-elle implémentée et vérifiée ? |
 | 7 | Implementation Tasks | [`07-implementation-tasks.md`](07-implementation-tasks.md) | Quelle tâche précise donner à l'agent de codage, dans quel ordre ? |
 
-## État du projet (2026-12-12)
+Audit matériel complémentaire : [`08-hardware-audit.md`](08-hardware-audit.md)
+recense l'inventaire, les écarts et l'état des mesures physiques. Il ne change
+pas le découpage des sept livrables d'architecture ci-dessus.
+
+## État du projet (2026-12-17)
 
 Le projet est une **architecture cible documentée**, réalisée progressivement.
 Une capacité décrite ici n'est pas une capacité disponible.
@@ -63,7 +67,7 @@ Vocabulaire : **conçu** (décision prise et architecture décrite), **spécifi�
 
 | Capacité | Module | Décisions | Tâches |
 |---|---|---|---|
-| CAP-01 Acquisition | MOD-1 | ADR-0007, ADR-0011, ADR-0012, ADR-0014 | T-013, T-014 |
+| CAP-01 Acquisition | MOD-1 | ADR-0007, ADR-0011, ADR-0012, ADR-0014, ADR-0015 | T-013, T-014 |
 | CAP-02 Connectivité | MOD-1, MOD-3 | ADR-0001, ADR-0009, ADR-0014 | T-003, T-005, T-007, T-015 |
 | CAP-03 Stockage | MOD-4 | ADR-0002, ADR-0014 | T-002, T-004, T-008 |
 | CAP-04 Supervision | MOD-5, MOD-6 | ADR-0003, ADR-0013 | T-009 → T-012, T-019, T-025, T-030 |
@@ -79,3 +83,4 @@ Vocabulaire : **conçu** (décision prise et architecture décrite), **spécifi�
 |---|---|
 | 2026-12-10 | Première version des 7 livrables (frontend Streamlit) |
 | 2026-12-12 | Frontend natif HTML/CSS/JS (ADR-0013, ADR-0004 remplacé) ; identité de message `(station_id, boot_id, seq)` (ADR-0014) ; progression ML explicite (ADR-0006 révisé) ; roadmap sans coupe calendaire ; sémantique de pluie clarifiée |
+| 2026-12-17 | Inventaire réel documenté (ESP32, Pi 5, DHT11, LDR, MH-RD, gaz non identifié) ; pression absente ; I2/MOD-1 revus ; évolution additive compatible du contrat v1 et ADR-0015 |

@@ -23,6 +23,7 @@ vigueur reste unique et traçable.
 | [0012](ADR-0012-pression-absolue-et-msl.md) | Pression absolue au capteur, MSL calculée côté plateforme | Accepté | QA-1, QA-5 |
 | [0013](ADR-0013-frontend-web-natif.md) | Frontend HTML/CSS/JavaScript natif, sans framework | Accepté | QA-3, QA-4, QA-9 |
 | [0014](ADR-0014-identite-message.md) | Identité de message `(station_id, boot_id, seq)` | Accepté | QA-2, QA-5 |
+| [0015](ADR-0015-materiel-reel-et-telemetrie.md) | Inventaire matériel réel, limites de mesure et évolution additive de telemetry-v1 | Accepté | QA-1, QA-5, QA-7 |
 
 ## Format
 
@@ -40,6 +41,7 @@ architectural :
 | Sujet | Où |
 |---|---|
 | Sémantique de `rain_mm` (cumul seulement si pluviomètre calibré) | contrat `telemetry-v1`, M1, M8 |
+| Brochage candidat et protections électriques | MOD-1 ; aucun raccordement déclaré validé (ADR-0015) |
 | Graphiques en SVG natif, sans bibliothèque | ADR-0013, M6 |
 | Seuils d'alerte par défaut | M8 |
 | Politique de rétention des tables | M4 |

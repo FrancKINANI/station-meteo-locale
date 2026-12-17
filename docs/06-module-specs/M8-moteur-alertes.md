@@ -34,6 +34,14 @@ condition doit devenir franchement fausse pour s'éteindre).
 
 **Sémantique des signaux de pluie** (à ne pas confondre) :
 
+**État de l'inventaire :** aucun baromètre local n'est identifié. En
+conséquence, `rain_imminent` combinant MH-RD et ΔP, `rain_probable` et
+`heavy_rain` sont inactives sur les observations `real` de la configuration
+actuelle. `rain_detected` peut uniquement déclencher un événement informatif
+« eau détectée sur la plaque » après vérification de la polarité et du seuil du
+MH-RD. Les règles complètes restent conçues pour une configuration future
+équipée ; elles ne sont pas déclarées implémentées.
+
 | Signal | Signification | Usage autorisé |
 |---|---|---|
 | `rain_detected` | eau présente sur la surface du capteur | déclencher `rain_imminent`, jamais un cumul |

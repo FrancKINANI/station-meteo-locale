@@ -10,7 +10,8 @@ précis (front de pluie, nuit claire, canicule) de façon reproductible.
 
 ## Périmètre
 
-**Inclus** : générateur de séries météo cohérentes (T, HR, P MSL, lux, pluie),
+**Inclus** : générateur de séries météo cohérentes (T, HR, pression MSL simulée,
+indice lumineux relatif, eau simulée sur plaque),
 publication MQTT au rythme réel ou accéléré, scénarios nommés, graine
 déterministe, écriture d'un CSV d'historique pour le ML, marquage `src=sim`.
 
@@ -43,6 +44,14 @@ Conséquences à assumer :
   publication : un rejeu de 21 jours produit 21 jours de signal exploitable.
 - Dans les deux modes, `src="sim"` et `station_id` distinct (`sim-01` par
   défaut) : un rejeu ne se mélange jamais aux mesures réelles (ADR-0008).
+- Les séries simulées peuvent contenir pression ou pluie synthétique pour
+  tester les incréments futurs, mais ces grandeurs sont explicitement
+  synthétiques et ne prouvent pas leur disponibilité ni la métrologie des
+  capteurs physiques actuels. La luminosité simulée utilise un indice
+  `light_relative` synthétique, pas des lux présentés comme calibrés. Tant que
+  le capteur de gaz n'est pas identifié, le simulateur ne crée pas de mesure
+  générique de gaz. Pour représenter le MH-RD, simuler
+  `rain_detected`/`rain_plate_adc`, jamais déduire `rain_mm` de cette plaque.
 
 ## Modèle de génération
 
@@ -54,8 +63,8 @@ luminosité).
 |---|---|
 | Température | sinusoïde diurne (min 05 h, max 15 h) + tendance + bruit AR(1) |
 | Humidité | corrélée à l'inverse de T, bornée 30–100 %, saut à la pluie |
-| Pression MSL | marche aléatoire lissée + fronts (chute de 6–10 hPa sur 6 h) |
-| Luminosité | cloche diurne × masque nuageux × atténuation pluie |
+| Pression | marche aléatoire lissée et fronts (chute de 6–10 hPa sur 6 h), simulés en MSL en interne ; avant publication, conversion en `pressure_hpa` absolue à l'altitude de la station, puis dérivation MSL par la plateforme |
+| Luminosité | indice `light_relative` synthétique : cloche diurne × masque nuageux × atténuation pluie |
 | Pluie | épisodes de 10–90 min associés aux fronts, intensité variable |
 | Scénarios | `clear_night`, `rain_front`, `heat_wave`, `sensor_dropout`, `stable` |
 
@@ -81,7 +90,7 @@ Scénario: reproductibilité
 Scénario: cohérence physique
   Étant donné une série générée de 7 jours
   Quand je vérifie les corrélations
-  Alors corr(T, lux) > 0.5 de jour
+  Alors corr(T, light_relative) > 0.5 de jour
   Et corr(pluie, HR) > 0.3
   Et aucune valeur hors des plages du schéma
 

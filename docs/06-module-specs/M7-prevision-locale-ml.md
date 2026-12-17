@@ -41,6 +41,16 @@ biais API↔local.
 prévision > 3 h, assimilation de données, réglage fin des hyperparamètres au-delà
 d'une recherche simple.
 
+**Disponibilité matérielle.** La pression locale est indisponible dans
+l'inventaire actuel : les cibles/features basées sur `pressure_hpa` ou
+`pressure_msl_hpa` restent spécifiées mais sont suspendues pour `src=real`
+jusqu'à l'installation d'un baromètre. Ne pas combler ces trous avec
+Open-Meteo : cette source est une prévision régionale séparée. T/HR sont
+disponibles via DHT11 sous ses limites métrologiques. LDR brute/relative et
+MH-RD sont des signaux facultatifs ; un signal MH-RD ne constitue pas une
+observation de quantité de pluie. Chaque target/modèle est évalué seulement sur
+les observations non nulles avec provenance homogène (`real` ou `sim`).
+
 ## Trois problèmes distincts
 
 | Problème | Type | Cible | Métriques principales |
@@ -66,7 +76,7 @@ masquer un mauvais classifieur de pluie.
 
 | Famille | Features |
 |---|---|
-| Niveau courant | `T(t)`, `HR(t)`, `P(t)`, `lux(t)`, `rain_detected(t)` |
+| Niveau courant | `T(t)`, `HR(t)` ; pression, `light_relative` et `rain_detected` uniquement si disponibles et qualifiés ; jamais `lux` depuis ADC brut |
 | Lags | 3, 6, 12, 30, 60 min (180 min pour P) |
 | Fenêtres | moyenne, écart-type, pente (régression linéaire) sur 30/60/180 min |
 | Physique | ΔP3h, ΔT1h, point de rosée, écart `T − Td`, `dP/dt` lissé |

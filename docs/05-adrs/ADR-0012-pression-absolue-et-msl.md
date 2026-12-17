@@ -1,23 +1,29 @@
-# ADR-0012 — Pression absolue au capteur, MSL calculée côté plateforme
+# ADR-0012 — Pression absolue si capteur présent, MSL conditionnelle
 
 **Statut :** Accepté · **Date :** 2026-12-10 · **Drivers :** QA-1, QA-5
 
 ## Contexte
 
-Un BMP280 mesure la **pression absolue** au niveau du capteur. Open-Meteo
-fournit la **pression au niveau de la mer** (MSL). À 300 m d'altitude, l'écart
+Un baromètre adapté mesure la **pression absolue** au niveau du capteur.
+Open-Meteo fournit la **pression au niveau de la mer** (MSL). À 300 m, l'écart
 est d'environ 35 hPa — bien plus grand que le signal météorologique utile
 (±10 hPa). Comparer les deux séries sans conversion produit un biais constant
 qui rendrait toute analyse et tout modèle absurdes.
 
 ## Décision
 
-- Le firmware publie `pressure_hpa` = pression **absolue**, sans transformation :
-  c'est la mesure brute du capteur, donc traçable et reproductible.
-- La plateforme calcule `pressure_msl_hpa` à l'ingestion :
+- Si un baromètre identifié et installé fournit une mesure valide, le firmware
+  publie `pressure_hpa` = pression **absolue**, sans transformation.
+- La plateforme ne calcule `pressure_msl_hpa` qu'à partir de cette mesure et
+  d'une altitude configurée et connue :
   `P_msl = P_abs / (1 − (0,0065 × h / 288,15))^5,255`, avec `h =
   STATION_ALTITUDE_M` issu de la configuration de la station.
-- Le calcul est centralisé (`services/common/units.py`) et testé (au niveau de
+- **Inventaire actuel : aucun capteur de pression approprié n'est identifié.**
+  `pressure_hpa` et `pressure_msl_hpa` restent donc nulles/absentes. La valeur
+  Open-Meteo n'est jamais copiée dans une observation locale et les features
+  locales ΔP sont indisponibles.
+- Le calcul, lorsqu'il devient applicable, est centralisé
+  (`services/common/units.py`) et testé (au niveau de
   la mer, l'altitude nulle doit redonner la même valeur ; altitude connue →
   valeur attendue).
 - L'API expose les deux champs ; le frontend affiche la MSL par défaut et
@@ -36,8 +42,8 @@ qui rendrait toute analyse et tout modèle absurdes.
   code.
 
 **Négatives**
-- Une altitude fausse produit une MSL fausse : elle est donc une configuration
-  obligatoire et validée au démarrage (erreur explicite si absente).
+- Une altitude fausse produit une MSL fausse : elle est requise et validée
+  uniquement lorsqu'un baromètre local est activé.
 - Une mesure de capteur défaillant (300 hPa) doit être filtrée par plage avant
   conversion, sinon la MSL devient fantaisiste.
 
@@ -57,4 +63,6 @@ qui rendrait toute analyse et tout modèle absurdes.
 ## Révision
 
 Si une station est mobile ou si l'altitude varie, stocker aussi la pression de
-référence d'un capteur GPS et calculer la MSL à la volée par mesure.
+référence d'un capteur GPS et calculer la MSL à la volée par mesure. L'absence
+actuelle de baromètre et la sémantique du contrat sont consignées dans
+[ADR-0015](ADR-0015-materiel-reel-et-telemetrie.md).

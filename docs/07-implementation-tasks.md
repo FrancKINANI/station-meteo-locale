@@ -49,8 +49,8 @@ commit. Ajouter un framework frontend.
 | T-010 | Coquille frontend + client API + styles | MOD-6 | I1 | T-009 | 6 h |
 | T-011 | Vue temps réel | MOD-6 | I1 | T-010 | 6 h |
 | T-012 | Vue historique + graphiques SVG | MOD-6 | I1 | T-010, T-008 | 7 h |
-| T-013 | Firmware : squelette PlatformIO + SIM_MODE | MOD-1 | I2 | T-003 | 4 h |
-| T-014 | Firmware : capteurs réels + NTP | MOD-1 | I2 | T-013 | 6 h |
+| T-013 | Architecture firmware modulaire + évolution additive telemetry-v1 + SIM_MODE | MOD-1 | I2 | T-003 | 5 h |
+| T-014 | Drivers réels DHT11, LDR, MH-RD + NTP et contrôles électriques | MOD-1 | I2 | T-013 | 8 h |
 | T-015 | Firmware : tampon NVS, reconnexion, LWT | MOD-1 | I2 | T-014 | 5 h |
 | T-016 | Wokwi : diagramme + test de contrat | MOD-1 | I2 | T-013 | 3 h |
 | T-017 | Connecteur Open-Meteo + scheduler | MOD-5 | I3 | T-009 | 5 h |
@@ -163,7 +163,8 @@ mosquitto_pub -h localhost -u station -P "$STATION_PW" \
    `sensor_dropout`) avec durées, offsets et fronts.
 2. `generate(scenario, start, days, seed) -> DataFrame` (colonnes du contrat,
    `src="sim"`), modèle diurne + AR(1) + fronts, cohérence
-   pluie↔HR↔pression↔lux.
+   pluie↔HR↔pression↔indice lumineux relatif ; ne pas générer de lux présentés
+   comme calibrés.
 3. CLI `python -m sim generate --scenario rain_front --days 21 --seed 42`.
 4. Tests : déterminisme, bornes, corrélations minimales.
 
@@ -210,7 +211,7 @@ ou rejet motivé.
 2. `validate(raw) -> Result[Message, Rejection]` : taille, JSON,
    `schema_version`, schéma (dont `boot_id`/`seq`), `station_id`, plages
    (flag, pas rejet), écart d'horloge (flag).
-3. `pressure_to_msl`, `dew_point`, `lux_from_adc`, `to_utc`.
+3. `pressure_to_msl` uniquement si une mesure absolue est présente, `dew_point`, normalisation LDR brute→indice relatif après calibration, `to_utc`.
 4. Tests : chaque code de rejet, MSL (identité à 0 m ; 300 m → ±0,5),
    point de rosée aux bornes.
 
@@ -326,8 +327,8 @@ curl -s localhost:8000/ | head -5
 (sparklines), `frontend/test/*`.
 
 **Étapes.**
-1. Cartes T/HR/P(MSL)/lux avec unités, `null` → « — ».
-2. État pluie à deux libellés (« pluie détectée » / « sec »).
+1. Cartes T/HR ; pression absente explicitement, jamais de valeur par défaut ; afficher ADC/indice LDR avec sémantique distincte, lux seulement calibrés.
+2. État MH-RD (« eau détectée sur la plaque » / « aucune détection »), sans quantité en mm.
 3. Fraîcheur colorée sur `age_s` (seuils 120 s / 600 s) + « hors ligne ».
 4. Tendance 3 h : delta chiffré depuis `/observations?agg=5m` ou « indisponible ».
 5. Badge provenance permanent.
@@ -349,7 +350,8 @@ curl -s localhost:8000/ | head -5
    `<title>` par point, décimation à 2 000 points.
 2. Sélecteur 1 h/6 h/24 h/7 j, filtre `real`/`sim`/`tous`, re-render sur
    changement.
-3. Courbes T+HR (double axe), P, lux ; pluie en événements (barres), pas en
+3. Courbes T+HR (double axe), pression/lumière uniquement si disponibles avec
+   leur sémantique ; eau sur plaque en événements (barres), jamais en mm ni en
    ligne continue.
 4. Tableau min/max/moy/couverture/trous depuis `/observations/stats`.
 5. Export CSV côté client.
@@ -365,10 +367,10 @@ doublon non affiché, erreur API gérée, `make test` et `make test-js` verts.
 
 | ID | Contenu attendu | Spec | Vérification clé |
 |---|---|---|---|
-| T-013 | `platformio.ini` (env `esp32dev`, `wokwi`), `main.cpp`, `secrets.h.example`, `boot_id` + `seq`, publication `SIM_MODE` | M1 | message `sim` valide reçu |
-| T-014 | DHT22, BMP280, LDR, pluie ; NTP ; erreur par capteur ; `ENABLE_*` | M1 | 30 min `real`, grandeurs plausibles, capteur absent → `null` |
+| T-013 | Structure modulaire documentée (`config`, drivers, acquisition, validation, agrégation, horloge, identité, MQTT, diagnostics), PlatformIO, `SIM_MODE`, nouveaux champs optionnels v1 (`light_adc_raw`, `light_relative`, `rain_plate_adc`, qualité), identité `boot_id` + `seq` | M1, ADR-0015 | messages `sim` conformes v1 ; compatibilité des champs existants vérifiée |
+| T-014 | DHT11 (lecture ≥1 s, cycle nominal 60 s), LDR avec pont diviseur (ADC brut ; indice relatif uniquement après calibration locale), MH-RD AO/DO ; NTP ; erreur par capteur ; `ENABLE_*` ; gaz déconnecté en attente d'identification ; aucune pression actuelle | M1 | avant tout raccordement : modèle de carte/modules, tensions maximales, alimentation, masse commune, polarité et protections documentés ; 30 min de relevés `real` après validation électrique ; gaz/pression/lux calibrés absents |
 | T-015 | tampon NVS (messages complets), vidage ordonné, LWT, reconnexion | M1, M3 | coupure Wi-Fi 5 min → 0 perte, 0 doublon |
-| T-016 | `wokwi/diagram.json`, `wokwi.toml`, README ; test de contrat sur 100 messages | M1 | capture + flux dans l'interface |
+| T-016 | `wokwi/diagram.json`, `wokwi.toml`, README ; test de contrat sur 100 messages ; diagramme identifié comme simulation | M1 | capture + flux `sim` dans l'interface ; aucune validation électrique réelle revendiquée |
 | T-017 | connecteur Open-Meteo (timeout, retry, mapping), stockage runs, scheduler + verrou | M5 | 2 runs stockés, aucune requête depuis une route |
 | T-018 | `/comparison` : run antérieur à l'instant observé, interpolation, biais | M5 | test anti-fuite du futur |
 | T-019 | vue comparaison : superposition, biais chiffré, âge de la prévision | M6 | API coupée → dégradation propre |

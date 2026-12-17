@@ -25,8 +25,8 @@ Règles v1 (chacune produit une alerte typée) :
 
 | Type | Condition | Sévérité |
 |---|---|---|
-| `rain_imminent` | `rain_detected = true` **et** ΔP3h ≤ −0,5 hPa | warning |
-| `rain_probable` | ΔP3h ≤ −1,5 hPa **et** HR ≥ 85 % **et** (T − Td) ≤ 2 °C | warning |
+| `rain_imminent` | `rain_detected = true` **et** ΔP3h ≤ −0,5 hPa, uniquement si pression locale disponible | warning |
+| `rain_probable` | ΔP3h ≤ −1,5 hPa **et** HR ≥ 85 % **et** (T − Td) ≤ 2 °C, uniquement si pression locale disponible | warning |
 | `heavy_rain` | cumul estimé > 2 mm/h | critical |
 | `sensor_fault` | aucune mesure valide depuis 15 min, ou `sensor_status = error` | info |
 | `external_rain` | probabilité Open-Meteo ≥ 60 % dans les 3 h — **corroboration seulement**, jamais une alerte seule | information affichée |
@@ -44,6 +44,13 @@ Mécanismes anti-bruit :
   seuils et règles déclenchées. Une alerte sans preuve est un bug.
 - **Déduplication** : `key = f"{station_id}:{type}"`, contrainte sur
   `(key, raised_at)`.
+
+**Disponibilité selon l'inventaire matériel (2026-12-17).** Aucun baromètre
+n'est identifié. `rain_imminent` (dans sa forme combinée) et `rain_probable`
+sont donc désactivées pour les observations réelles jusqu'à installation d'un
+baromètre. Le MH-RD seul peut signaler l'eau sur sa plaque après confirmation
+de polarité/seuil, mais ne justifie pas une prévision en amont ni une quantité
+de pluie. `external_rain` reste une information de prévision régionale.
 
 ## Conséquences
 

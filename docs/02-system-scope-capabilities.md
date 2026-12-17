@@ -40,13 +40,13 @@ non réalisée, et le bilan d'état le dit explicitement.
 
 | ID | Capacité | Description | Prio | Version | Module | Critère d'acceptation (haut niveau) |
 |---|---|---|---|---|---|---|
-| CAP-01 | Acquisition environnementale | Lire T, HR, P, luminosité, pluie ; horodater ; signaler les erreurs de lecture sans perdre le message | M | v1 | MOD-1 | Un message valide au schéma `contracts/telemetry-v1.schema.json` est publié toutes les 60 s, y compris avec un capteur en panne (champ `null` + `quality`) |
+| CAP-01 | Acquisition environnementale | Lire les grandeurs effectivement équipées (actuellement T, HR, ADC LDR et eau sur plaque ; indice lumineux relatif seulement après calibration locale) ; prendre en charge pression et autres capteurs optionnels sans fabriquer de mesure ; horodater et diagnostiquer | M | v1 | MOD-1 | Message valide toutes les 60 s ; capteur absent ⇒ valeur null/absente et qualité déclarée ; pression/lux/gaz deviennent disponibles seulement après équipement et qualification appropriés |
 | CAP-02 | Connectivité et transmission | Publier en MQTT QoS 1, se reconnecter, tamponner en cas de coupure réseau, publier un état en ligne/hors ligne | M | v1 | MOD-1, MOD-3 | Coupure Wi-Fi de 5 min → aucune mesure perdue après reconnexion (`seq` continu, doublons dédupliqués) |
 | CAP-03 | Stockage historique | Persister observations, prévisions externes, prévisions locales et alertes de façon idempotente | M | v1 | MOD-4 | Rejeu du même message 3 fois → une seule ligne ; requête d'agrégat 72 h < 1 s |
 | CAP-04 | Supervision temps réel et historique | Interface web native (HTML/CSS/JS) consommant l'API : valeurs actuelles, courbes SVG, plage temporelle, agrégats, état de la station, provenance | M | v1 | MOD-5, MOD-6 | Interface servie sans erreur, données ≤ 30 s, badge `sim`/`real` visible, aucun accès direct à la base |
-| CAP-05 | Comparaison avec prévision externe | Récupérer Open-Meteo (cache 30 min), aligner temporellement, afficher l'écart local/API | M | v1 | MOD-5 | Courbes superposées + biais calculé sur la dernière heure |
-| CAP-06 | Prévision locale 1–3 h | Entraîner et servir une prévision de T et P à +1/+2/+3 h, avec métriques vs persistance | M | v1 | MOD-7 | MAE et skill score affichés par horizon ; refus de servir un modèle non validé |
-| CAP-07 | Détection et alerte pluie | Classer un risque de pluie (règles + tendance de pression), alerter avec anti-rebond et acquittement | M | v1 | MOD-8 | Scénario pluie → 1 alerte en ≤ 5 min ; scénario stable → 0 alerte sur 1 h (test rejouable) |
+| CAP-05 | Comparaison avec prévision externe | Récupérer Open-Meteo (cache 30 min), aligner temporellement, afficher l'écart par grandeur lorsque l'observation locale existe | M | v1 | MOD-5 | Courbes/biais calculés uniquement sur des paires disponibles ; pression locale exclue tant que le baromètre manque |
+| CAP-06 | Prévision locale 1–3 h | Cible architecturale T et P à +1/+2/+3 h ; une cible n'est entraînée/servie que si mesures locales suffisantes existent | M | v1 | MOD-7 | MAE et skill score par cible/horizon ; pression explicitement indisponible dans l'inventaire actuel ; refus de servir un modèle non validé |
+| CAP-07 | Détection et alerte pluie | Détection d'eau sur plaque et architecture cible de risque/alerte (règles + tendance de pression), anti-rebond et acquittement | M | v1 | MOD-8 | MH-RD seul = événement d'eau sur plaque ; règles de risque reposant sur ΔP désactivées tant que la pression locale manque |
 | CAP-08 | Simulation et rejeu | Générer un historique réaliste et rejouer des scénarios dans le broker, tout marqué `sim` | M | v1 | MOD-2 | `make sim` produit 3 semaines cohérentes (cycles jour/nuit, fronts) en < 60 s |
 | CAP-09 | Exploitabilité | Configuration par `.env`, logs structurés, migrations de schéma, tests, démarrage en une commande | M | v1 | MOD-9 | `make setup && make up && make db` puis `make test` vert sur machine vierge |
 | CAP-10 | Accès local direct (HTTP) | Endpoint HTTP JSON sur l'ESP32 (diagnostic, secours si broker indisponible) | S | v1.x | MOD-1 | `curl http://<ip>/api/v1/latest` renvoie le dernier message valide |
@@ -63,7 +63,7 @@ Chaque capacité est suivie sur cinq axes : **conçu** (décrite ici),
 existant), **testé** (tests verts), **validé** (vérifié sur données réelles, ou
 déclaré « validé sur simulation »).
 
-**État au 2026-12-12** : toutes les capacités `M` sont conçues et spécifiées ;
+**État au 2026-12-17** : toutes les capacités `M` sont conçues et spécifiées ;
 aucune n'est implémentée (l'implémentation commence à I0). Le tableau vivant de
 ces statuts est tenu dans `docs/04-architecture-roadmap.md` §4.6 — une seule
 source de vérité, pour éviter deux tableaux qui divergent.
@@ -82,10 +82,10 @@ source de vérité, pour éviter deux tableaux qui divergent.
 
 | ID | Cas | Acteur | Scénario nominal | Échec traité |
 |---|---|---|---|---|
-| UC-01 | Consulter l'état du site | Observateur | Ouvre l'interface web, voit T/HR/P/lux/pluie de la dernière minute, la tendance 3 h et la provenance | Donnée > 5 min → badge « hors ligne », dernière valeur conservée avec son horodatage |
+| UC-01 | Consulter l'état du site | Observateur | Ouvre l'interface web, voit T/HR et les signaux disponibles (ADC LDR brut ou indice relatif si calibré, présence d'eau sur plaque), les grandeurs indisponibles et la provenance | Donnée > 5 min → badge « hors ligne », dernière valeur conservée avec son horodatage |
 | UC-02 | Explorer l'historique | Observateur | Choisit 1 h / 24 h / 7 j, voit les courbes et les min/max | Plage vide → message explicite, pas de graphique trompeur |
 | UC-03 | Comparer à la prévision officielle | Observateur | Superpose API et mesures, lit le biais | API indisponible → dernière prévision avec âge affiché |
-| UC-04 | Consulter la prévision locale | Observateur | Voit T et P à +1/+2/+3 h, l'erreur de validation et le statut du modèle | Modèle absent/périmé → « non disponible » + raison |
+| UC-04 | Consulter la prévision locale | Observateur | Voit chaque cible (T/P) à +1/+2/+3 h uniquement si elle dispose de données locales suffisantes, avec erreur de validation et statut du modèle | Modèle absent/périmé ou pression non instrumentée → « non disponible » + raison |
 | UC-05 | Recevoir une alerte pluie | Décideur | Reçoit un message Telegram avec niveau, horodatage, justification (règles déclenchées) | Telegram indisponible → alerte persistée et visible dans l'interface web |
 | UC-06 | Acquitter une alerte | Décideur | Marque l'alerte comme vue, elle ne se répète plus pendant le cooldown | Double acquittement → idempotent |
 | UC-07 | Rejouer un scénario | Développeur / évaluateur | Lance `make sim`, choisit un scénario (front, nuit claire, canicule), observe la réaction | Données rejouées toujours `sim`, jamais mélangées aux mesures réelles dans les métriques |
@@ -109,12 +109,16 @@ interface web ; notifications d'alerte.
    les routes HTTP de l'API (ADR-0013).
 7. Aucun `rain_mm` présenté comme un cumul sans pluviomètre calibré ; une
    détection de surface reste `rain_detected`.
+8. ADC brut, luminosité relative calibrée et lux photométriques sont des
+   champs distincts ; un code ADC n'est jamais présenté en lux.
+9. Le signal du capteur de gaz est inutilisable tant que sa référence,
+   alimentation, sortie, unité et méthode d'étalonnage ne sont pas établies.
 
 ## 2.5 Couverture du sujet académique
 
 | Exigence du sujet (fiche 15) | Capacité | Statut |
 |---|---|---|
-| Mesurer T, HR, P, luminosité, pluie | CAP-01 | v1 |
+| Mesurer T, HR, P, luminosité, pluie | CAP-01 | architecture v1 ; inventaire actuel : DHT11, signal LDR brut (indice relatif après calibration), MH-RD eau sur plaque ; pression absente |
 | Publier en continu | CAP-02 | v1 |
 | Comparer avec une API de prévision | CAP-05 | v1 |
 | Alerte de pluie | CAP-07 | v1 |

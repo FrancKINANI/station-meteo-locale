@@ -88,20 +88,37 @@ d'aller plus loin.*
 
 ### I2 — Matériel et protocole réel
 
-**Objectif.** Remplacer le simulateur par l'ESP32 (Wokwi d'abord, carte réelle
-ensuite). L'interface ne change pas : même contrat, même `src=real`.
+**Objectif.** Intégrer le matériel réellement disponible au firmware ESP32,
+après vérification des variantes et niveaux électriques ; garder le Raspberry
+Pi 5 comme plateforme locale. L'interface consomme le même contrat versionné
+et affiche les grandeurs réellement disponibles avec `src=real`.
 
 **Dépendances.** I1 (l'ingestion doit déjà fonctionner).
 
-**Tâches.** T-013 (squelette PlatformIO + `SIM_MODE`), T-014 (capteurs réels +
-NTP), T-015 (tampon NVS, reconnexion, LWT), T-016 (Wokwi + test de contrat).
+**Matériel de départ.** ESP32, Raspberry Pi 5, breadboard, DHT11, LDR, MH-RD
+(plaque + comparateur AO/DO), capteur de gaz à identifier. Aucun capteur de
+pression n'est actuellement recensé. T-014 intègre DHT11, LDR et MH-RD ; le
+gaz reste déconnecté et la pression n'est ni mesurée ni simulée en `src=real`.
+AO produit un état analogique de plaque, DO un état binaire au seuil réglable ;
+aucun des deux n'est un pluviomètre.
 
-**Porte.** 30 min de mesures sans trou, provenance correcte ; coupure Wi-Fi de
-5 min → reprise sans perte ; LWT visible dans `/health`. Si seul Wokwi est
-disponible, la porte s'évalue sur `src=sim` et le rapport le déclare.
+**Tâches.** T-013 (architecture modulaire PlatformIO + `SIM_MODE`), T-014
+(drivers DHT11/LDR/MH-RD après contrôles électriques + NTP), T-015 (tampon NVS,
+reconnexion, LWT), T-016 (Wokwi + test de contrat). L'identification du gaz et
+l'éventuel ajout d'un baromètre sont des dépendances matérielles explicites,
+pas des valeurs simulées dans le flux réel.
 
-**Démonstration.** Diagramme Wokwi en direct ou carte réelle, flux dans
-l'interface, coupure réseau simulée.
+**Porte.** Après validation documentée du brochage et des niveaux électriques,
+30 min de mesures DHT11/LDR/MH-RD sans trou, diagnostics cohérents et provenance
+correcte ; pression/gaz restent indisponibles ; lux reste null sauf calibration
+photométrique et l'indice LDR relatif reste null sauf calibration locale ;
+coupure Wi-Fi de 5 min → reprise sans perte ; LWT visible dans
+`/health`. Si le câblage physique ne peut pas être vérifié, démonstration
+Wokwi en `src=sim`, sans déclarer la porte matérielle franchie.
+
+**Démonstration.** Carte ESP32 avec capteurs réellement vérifiés ou diagramme
+Wokwi étiqueté `sim`, mesures et canaux indisponibles visibles dans l'interface,
+coupure réseau simulée. La plateforme locale tourne sur Raspberry Pi 5.
 
 ---
 

@@ -6,7 +6,7 @@ prévision à court terme (1–3 h) et alerte pluie.
 **Module :** IoT — EFM · **École IA & ML 2026-2027** · **Durée :** 3 semaines
 
 > **État : architecture cible documentée, réalisation progressive.**
-> Rien n'est encore implémenté (à la date du 2026-12-12). Les fonctionnalités
+> Rien n'est encore implémenté (à la date du 2026-12-17). Les fonctionnalités
 > décrites ci-dessous sont **conçues et spécifiées**, pas opérationnelles.
 > Le bilan d'état tenu dans `docs/04-architecture-roadmap.md` §4.6 dit ce qui
 > est réellement implémenté, testé et validé.
@@ -19,7 +19,7 @@ prévision à court terme (1–3 h) et alerte pluie.
 | 2 | System Scope & Capabilities | ✅ | `docs/02-system-scope-capabilities.md` |
 | 3 | System Architecture | ✅ | `docs/03-system-architecture.md` |
 | 4 | Architecture Roadmap | ✅ | `docs/04-architecture-roadmap.md` |
-| 5 | ADRs niveau système (14) | ✅ | `docs/05-adrs/` |
+| 5 | ADRs niveau système (15) | ✅ | `docs/05-adrs/` |
 | 6 | Module Specifications (9) | ✅ | `docs/06-module-specs/` |
 | 7 | Implementation Tasks (34) | ✅ | `docs/07-implementation-tasks.md` |
 
@@ -46,6 +46,22 @@ ESP32 (Wokwi ou réel) ──MQTT──► Mosquitto ► Ingestion ► SQLite
 
 Le frontend est servi par FastAPI sur `/` (même origine, pas de CORS) et ne
 parle qu'à l'API : aucun accès direct à SQLite, aucun identifiant MQTT.
+
+### Matériel actuellement disponible
+
+Firmware sur ESP32 ; services locaux sur Raspberry Pi 5. L'inventaire confirmé
+comprend breadboard, DHT11, LDR, module de pluie MH-RD (AO/DO) et capteur de gaz
+à identifier. Aucun capteur de pression n'est recensé. La pression locale, les
+lux calibrés et la mesure interprétée de gaz restent indisponibles. Le MH-RD
+indique de l'eau sur sa plaque et ne mesure pas des mm. Les broches et niveaux
+électriques décrits dans [MOD-1](docs/06-module-specs/M1-firmware-acquisition.md)
+sont des propositions non validées ; aucun câblage n'est déclaré prêt. Voir
+l'[audit matériel](docs/08-hardware-audit.md) pour l'écart complet et les
+incertitudes restantes.
+
+La cible conserve Open-Meteo, ML, alertes, frontend et exploitation. Ces
+incréments ne transforment jamais une prévision externe ou une donnée simulée
+en mesure physique : toute donnée porte sa provenance `real` ou `sim`.
 
 Détail, contrats et modes de défaillance : `docs/03-system-architecture.md`.
 

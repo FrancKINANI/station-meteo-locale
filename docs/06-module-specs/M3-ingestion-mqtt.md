@@ -12,7 +12,7 @@ une donnée invalide.
 ## Périmètre
 
 **Inclus** : client MQTT avec reconnexion, validation JSON Schema, contrôle de
-plages, normalisation (UTC, MSL, arrondis), insertion idempotente, journal des
+plages, normalisation (UTC et MSL conditionnelle), insertion idempotente, journal des
 rejets, événements d'observabilité (trou de `seq`, `clock_skew`, capteur
 muet), statistiques de débit.
 
@@ -41,7 +41,7 @@ réception
   → station_id ∈ regex et connue ?          non → rejet "unknown_station"
   → boot_id + seq présents et valides ?     non → rejet "identity" (imposé par le schéma)
   → plages physiques plausibles ?           non → flag "out_of_range" (stocké)
-  → normalisation : UTC, MSL, arrondis
+  → normalisation : UTC, MSL uniquement si pressure_hpa est mesurée et altitude connue
   → INSERT ... ON CONFLICT (station_id, boot_id, seq) DO NOTHING
   → si seq discontinu pour (station_id, boot_id) : event "seq_gap"
   → si boot_id nouveau pour la station : event "station_boot" (information)
@@ -115,6 +115,10 @@ Scénario: conversion de pression
   vérification du contenu ; test explicite de deux messages à la même seconde.
 - Test de charge léger : 10 000 messages en rafale, aucun rejet, débit
   consigné.
+
+La conversion MSL est conditionnelle à la présence d'une pression absolue
+mesurée. Dans l'inventaire actuel, `pressure_hpa` est null/absent : aucune MSL
+locale n'est créée et la prévision Open-Meteo ne remplit jamais cette colonne.
 
 ## Risques et questions ouvertes
 

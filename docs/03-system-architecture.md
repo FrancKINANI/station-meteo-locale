@@ -46,7 +46,7 @@ flowchart TB
         WOK["Wokwi / simulateur<br/>MOD-2"]
     end
 
-    subgraph PLATFORM["Plateforme (poste local ou Raspberry Pi)"]
+    subgraph PLATFORM["Plateforme locale (Raspberry Pi 5)"]
         BRK["Broker Mosquitto<br/>auth + ACL"]
         ING["MOD-3 Worker d'ingestion<br/>MQTT → validation → DB"]
         DB[("MOD-4 SQLite<br/>observations, prévisions, alertes")]
@@ -100,7 +100,7 @@ Points d'architecture :
 flowchart LR
     B["mqtt client<br/>paho, reconnexion auto"] --> V["Validator<br/>jsonschema v1 + plages"]
     V -->|invalide| DLQ["journal + compteur<br/>(pas de perte silencieuse)"]
-    V -->|valide| N["Normalizer<br/>UTC, pression MSL, arrondis"]
+    V -->|valide| N["Normalizer<br/>UTC, MSL conditionnelle, arrondis"]
     N --> W["Repository<br/>INSERT ON CONFLICT DO NOTHING"]
     W --> D[("SQLite WAL")]
     N --> E["Event emitter<br/>health, gap, sensor_fault"]
@@ -112,9 +112,11 @@ Détails qui comptent :
 - **Idempotence** : identité `(station_id, boot_id, seq)`, indépendante de
   l'horloge (ADR-0014). QoS 1 livre au moins une fois ; le doublon est
   éliminé en base, pas en mémoire.
-- **Normalisation de la pression** : le capteur publie la pression absolue ; la
-  plateforme calcule `pressure_msl_hpa` à partir de `STATION_ALTITUDE_M`
-  (ADR-0012). Sans cela, toute comparaison avec Open-Meteo est fausse.
+- **Normalisation de la pression** : si un baromètre local publie une pression
+  absolue, la plateforme peut calculer `pressure_msl_hpa` à partir de
+  `STATION_ALTITUDE_M` (ADR-0012). Aucun baromètre n'étant identifié dans
+  l'inventaire actuel, les champs de pression locale restent absents/nuls ; les
+  prévisions Open-Meteo restent dans leur flux distinct.
 - **Horloge** : `ts_utc` vient de l'appareil (NTP). Si l'écart avec l'horodatage
   serveur dépasse ±120 s, la mesure est stockée mais marquée `clock_skew` et
   `received_at` fait foi pour l'affichage (ADR-0011). L'horodatage n'entre pas
@@ -318,12 +320,22 @@ Contrat de charge utile (extrait ; source de vérité :
   "fw": "0.1.0",
   "measurements": {
     "temperature_c": 4.2, "humidity_pct": 87.5,
-    "pressure_hpa": 1008.3, "lux": 1520,
-    "rain_detected": false
+    "pressure_hpa": null, "lux": null,
+    "light_adc_raw": 1430, "light_relative": null,
+    "rain_detected": null, "rain_plate_adc": 2170,
+    "rain_mm": null
   },
   "quality": {"rssi_dbm": -62, "read_errors": 0, "sensor_status": "ok"}
 }
 ```
+
+Le champ de gaz n'est pas défini dans `measurements` tant que le modèle exact
+n'est pas identifié : aucune valeur, unité ni sémantique générique ne doit être
+inventée. `quality.sensor_health.gas` peut signaler
+`pending_identification`. Le contrat distingue les mesures physiques de la
+pression locale (absente aujourd'hui) des prévisions Open-Meteo, stockées dans
+un flux séparé ; `lux` exige une calibration photométrique, et
+`light_relative` une calibration locale documentée.
 
 **Identité d'un message** : `(station_id, boot_id, seq)`. Voir ADR-0014 pour la
 justification et la migration. `ts_utc` reste une donnée : deux mesures
@@ -369,9 +381,11 @@ CREATE TABLE observations (
   received_at TEXT NOT NULL,           -- horodatage serveur
   src TEXT NOT NULL CHECK (src IN ('real','sim')),
   temperature_c REAL, humidity_pct REAL,
-  pressure_hpa REAL,                   -- absolue (capteur)
-  pressure_msl_hpa REAL,               -- dérivée (altitude)
-  lux REAL, rain_mm REAL, rain_detected INTEGER,
+  pressure_hpa REAL,                   -- absolue ; nullable, aucun capteur actuel
+  pressure_msl_hpa REAL,               -- dérivée uniquement d'une pression mesurée
+  lux REAL,                            -- nullable ; lux calibrés uniquement
+  light_adc_raw INTEGER, light_relative REAL,
+  rain_mm REAL, rain_detected INTEGER, rain_plate_adc INTEGER,
   rssi_dbm INTEGER, quality_flags TEXT, -- CSV: null_sensor, clock_skew…
   raw_json TEXT NOT NULL,
   UNIQUE (station_id, boot_id, seq)
@@ -438,30 +452,50 @@ lignes/jour) ; prévisions externes purgées à 30 jours ; événements à 90 jo
 | Station muette | `age_s` > 600 | badge « hors ligne » rouge |
 | Frontend seul (port 8080) | origine différente | dépend de `CORS_ORIGINS` ; erreur CORS documentée |
 
-## 3.7 Bord — firmware et câblage
+## 3.7 Bord — électronique et responsabilités
 
-| Grandeur | Composant | Broche ESP32 | Interface | Notes |
-|---|---|---|---|---|
-| Température, humidité | DHT22 | GPIO4 | 1-wire | pull-up 10 kΩ, lecture ≤ 0,5 Hz |
-| Pression | BMP280 | GPIO21 (SDA) / GPIO22 (SCL) | I²C, 0x76 | pression absolue, compensation interne |
-| Luminosité | LDR + 10 kΩ | GPIO34 | ADC1 | conversion log → lux approximative |
-| Pluie (binaire) | Module pluie DO | GPIO27 | digital | humidité de surface, seuil réglable |
-| Pluie (analogique) | Module pluie AO | GPIO35 | ADC1 | optionnel, intensité indicative non calibrée |
-| État | LED | GPIO2 | digital | clignotement = Wi-Fi/MQTT |
-| Buzzer (option) | — | GPIO25 | PWM | alerte locale |
+La conception électronique proposée, le diagramme et les risques de brochage
+sont documentés dans [MOD-1](06-module-specs/M1-firmware-acquisition.md). Les
+broches ci-dessous sont une proposition à vérifier sur la carte exacte avant
+tout raccordement ; aucune connexion n'est déclarée validée.
 
-Choix de conception :
+| Signal | Composant | GPIO candidat | Rôle / statut |
+|---|---|---|---|
+| DATA | DHT11 | GPIO4 | Température + HR ; entrée/sortie numérique, pull-up vers 3,3 V si nécessaire ; non vérifié |
+| Point milieu | LDR + résistance fixe | GPIO34 / ADC1 | Code ADC brut puis indice relatif calibré ; pas des lux ; non vérifié |
+| AO | MH-RD comparateur | GPIO35 / ADC1 | Réponse analogique de la plaque en code brut ; tension à vérifier avant branchement |
+| DO | MH-RD comparateur | GPIO27 | Détection binaire au seuil réglable ; polarité à vérifier |
+| Gaz | modèle inconnu | aucun | connexion bloquée jusqu'à identification et validation électrique |
 
-- **60 s** d'échantillonnage : compromis entre finesse de tendance (pression sur
-  3 h = 180 points) et charge réseau. Réduit à 10 s pendant une alerte, sans
-  changer le contrat.
-- **Pas de veille profonde en v1** : la reconnexion Wi-Fi + MQTT à chaque réveil
-  coûte plus que 60 s de sommeil léger, et Wokwi la simule mal. Documenté en
-  CAP-13.
-- **Lecture tolérante** : un capteur qui échoue produit `null` + `read_errors`,
-  le message part quand même. Un message partiel est plus utile qu'un silence.
-- **`rain_mm` non renseigné** sans pluviomètre calibré : le contrat interdit de
-  présenter une détection de surface comme un cumul.
+Le schéma de principe, la formule du pont LDR, les composants complémentaires
+(résistance de pont, éventuel pull-up, adaptation de niveau, découplage) et les
+limites des capteurs sont dans MOD-1. Sur ESP32 classique, GPIO34–39 sont
+entrée seule et ADC1 évite les restrictions ADC2 en usage Wi-Fi ; confirmer
+la famille exacte de la carte avant de retenir le brochage. Aucun GPIO ESP32
+ne reçoit plus de 3,3 V. Alimenter les cartes capteurs au niveau validé et
+mesurer AO/DO sans les raccorder ; une sortie susceptible de dépasser 3,3 V
+nécessite un diviseur ou traducteur de niveau calculé et testé. Les signaux
+filaires des capteurs partagent GND avec l'ESP32. Le Pi 5 et l'ESP32 communiquent
+par Wi-Fi/MQTT : pas de lien de masse Pi↔ESP32 dans cette topologie.
+
+**Répartition.** ESP32 : drivers indépendants, acquisition, validation,
+horodatage UTC, identité `(station_id, boot_id, seq)`, diagnostics, provenance,
+tampon NVS, reconnexion et MQTT. Raspberry Pi 5 : Mosquitto, worker
+d'ingestion, validation de contrat, SQLite, API FastAPI et frontend natif ;
+ultérieurement Open-Meteo, ML, alertes et exploitation. Le firmware ne calcule
+pas la pression MSL et ne décide pas des alertes.
+
+**Disponibilité actuelle.** DHT11 fournit T/HR avec résolution de 1 °C/1 %RH
+et précision typique de l'ordre de ±2 °C/±4 %RH selon fiche ; ses limites
+empêchent de revendiquer la cible O2 sans comparaison. Le MH-RD détecte l'eau
+sur sa plaque : AO décrit le signal analogique, DO un état selon seuil réglable.
+Ils ne mesurent jamais des mm. La LDR fournit une réponse relative dépendante
+du diviseur, du spectre et de la calibration. Aucun baromètre n'étant recensé,
+pression absolue et MSL restent nulles/absentes ; le gaz n'est pas mesuré.
+
+Choix conservés : 60 s d'échantillonnage nominal, lecture tolérante avec nulls,
+aucune veille profonde en v1. `rain_mm` reste réservé à un pluviomètre adapté
+calibré. La précision et les plages détaillées sont dans MOD-1.
 
 ## 3.8 Modes d'exécution
 
@@ -469,7 +503,7 @@ Choix de conception :
 |---|---|---|---|
 | `api` (nominal) | développement, démo | servie par FastAPI sur `/` | Mosquitto + ingestion + API + frontend |
 | `frontend-dev` | travail isolé sur l'interface | `python -m http.server :8080` | Mosquitto + ingestion + API + serveur statique |
-| `edge` | station réelle sur Raspberry Pi | servie par FastAPI sur `/` | Mosquitto + ingestion (systemd) + API + SQLite |
+| `edge` | station réelle ESP32, services sur Raspberry Pi 5 | servie par FastAPI sur `/` | Mosquitto + ingestion (systemd) + API + SQLite |
 | `sim-only` | sans matériel | comme `api` | rejeu `sim` à la place du firmware |
 
 Aucune différence de code entre modes : uniquement `.env` et la commande de
@@ -530,3 +564,4 @@ Postgres/Timescale est prévu par ADR-0002 et ne change pas le schéma logique.
 | Pression absolue vs MSL | ADR-0012 |
 | Frontend HTML/CSS/JS natif, sans framework | ADR-0013 |
 | Identité de message `(station_id, boot_id, seq)` | ADR-0014 |
+| Inventaire réel, limites de mesure et évolutions compatibles telemetry-v1 | ADR-0015 |
