@@ -53,9 +53,9 @@ validée, broker authentifié, base créée, outillage de test.
 **Tâches.** T-001 (bootstrap), T-002 (config + schéma + init DB), T-003 (broker
 et ACL).
 
-**Porte.** `make setup && make up && make db && make test` vert ; une
-publication MQTT avec le compte `station` est acceptée, une publication anonyme
-ou sur un topic d'une autre station est refusée.
+**Porte.** `make setup && make passwd && make up && make db && make test` vert ;
+une publication MQTT avec le compte `station` est acceptée, une publication
+anonyme ou sur un topic d'une autre station est refusée.
 
 **Démonstration.** Terminal : base créée, tables listées, refus d'accès
 anonyme affiché.

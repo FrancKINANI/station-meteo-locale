@@ -1,10 +1,12 @@
-# Station : publie ses mesures et son état, reçoit ses commandes.
+# Compte station : publie uniquement les topics de SA station, lit ses commandes.
+# Adapter st-meteo-01 si STATION_ID change ; pour une autre station, dupliquer
+# ce bloc avec son station_id (multi-station = v2).
 user station
-topic write meteo/+/measurements
-topic write meteo/+/status
-topic read  meteo/+/cmd
+topic write meteo/st-meteo-01/measurements
+topic write meteo/st-meteo-01/status
+topic read meteo/st-meteo-01/cmd
 
 # Plateforme : lit tout, peut commander.
 user platform
-topic read  meteo/#
+topic read meteo/#
 topic write meteo/+/cmd

@@ -24,16 +24,31 @@ setup:
 	test -f .env || cp .env.example .env
 
 up:
+	@test -f deploy/mosquitto/passwd || { echo "Identifiants manquants : lancez make passwd d'abord."; exit 1; }
 	docker compose up -d mosquitto
 
 down:
 	docker compose down
 
 passwd:
-	@read -p "utilisateur [station]: " u; u=$${u:-station}; \
-	docker run --rm -it -v $$PWD/deploy/mosquitto:/mosquitto/config eclipse-mosquitto:2 \
-	  mosquitto_passwd -b -c /mosquitto/config/passwd $$u
-	@echo "Ajoutez le second compte (platform) sans -c : mosquitto_passwd -b passwd platform"
+	@set -eu; mkdir -p deploy/mosquitto; \
+	trap 'stty echo 2>/dev/null || true' EXIT; \
+	for spec in "station:$${STATION_PW:-}" "platform:$${PLATFORM_PW:-}"; do \
+		u=$${spec%%:*}; pw=$${spec#*:}; \
+		if [ -z "$$pw" ]; then \
+			if [ ! -t 0 ]; then \
+				echo "Définissez STATION_PW et PLATFORM_PW ou lancez make passwd dans un terminal." >&2; exit 1; \
+			fi; \
+			printf "Mot de passe %s : " "$$u"; \
+			stty -echo; IFS= read -r pw; stty echo; printf "\n"; \
+		fi; \
+		test -n "$$pw" || { echo "Mot de passe vide refusé pour $$u." >&2; exit 1; }; \
+		flags="-b"; [ "$$u" = station ] && flags="-c -b"; \
+		docker run --rm -v "$$PWD/deploy/mosquitto:/mosquitto/config" eclipse-mosquitto:2 \
+			mosquitto_passwd $$flags /mosquitto/config/passwd "$$u" "$$pw"; \
+	done; \
+	docker run --rm -v "$$PWD/deploy/mosquitto:/mosquitto/config" eclipse-mosquitto:2 \
+		sh -c 'chown 1883:1883 /mosquitto/config/passwd && chmod 600 /mosquitto/config/passwd'
 
 db:
 	uv run python -m services.common.db init

@@ -6,11 +6,12 @@ prévision à court terme (1–3 h) et alerte pluie.
 **Module :** IoT — EFM · **École IA & ML 2026-2027** · **Durée :** 3 semaines
 
 > **État : architecture cible documentée, réalisation progressive.**
-> Le socle I0 est en cours : T-001 (bootstrap, tests) et T-002 (configuration
-> + base SQLite) sont faits ; T-003 (broker) reste à faire. Les fonctionnalités
-> décrites ci-dessous restent **conçues et spécifiées**, pas opérationnelles.
-> Le bilan d'état tenu dans `docs/04-architecture-roadmap.md` §4.6 dit ce qui
-> est réellement implémenté, testé et validé.
+> Le socle I0 est fait (T-001 bootstrap, T-002 configuration + base SQLite,
+> T-003 broker authentifié + ACL, vérifié sur broker réel). La chaîne simulée
+> I1 reste à faire ; les fonctionnalités décrites ci-dessous restent
+> **conçues et spécifiées**, pas opérationnelles. Le bilan d'état tenu dans
+> `docs/04-architecture-roadmap.md` §4.6 dit ce qui est réellement implémenté,
+> testé et validé.
 
 ## Livrables d'architecture (terminés)
 
@@ -24,7 +25,7 @@ prévision à court terme (1–3 h) et alerte pluie.
 | 6 | Module Specifications (9) | ✅ | `docs/06-module-specs/` |
 | 7 | Implementation Tasks (34) | ✅ | `docs/07-implementation-tasks.md` |
 
-Implémentation : socle I0 en cours, prochaine tâche `T-003` (broker Mosquitto authentifié).
+Implémentation : socle I0 terminé (T-001 à T-003), prochaine tâche `T-004` (générateur de séries simulées).
 
 ## Le problème
 
@@ -81,15 +82,14 @@ Détail, contrats et modes de défaillance : `docs/03-system-architecture.md`.
 | Alertes | machine à états + hystérésis + Telegram | ADR-0010 |
 | Identité des mesures | `(station_id, boot_id, seq)` | ADR-0014 |
 
-## Démarrage (après implémentation de I0)
+## Démarrage (socle I0)
 
 ```bash
 make setup                      # uv sync + .env
-make passwd                     # comptes MQTT (une fois)
+make passwd                     # comptes MQTT station + platform (une fois, saisie masquée)
 make up                         # broker Mosquitto
 make db                         # schéma SQLite
-make sim                        # rejoue 21 jours de données simulées
-make api                        # API + interface sur http://localhost:8000
+# I1 à venir : make sim, make api
 ```
 
 Mode « interface seule » (pendant le développement du frontend) :
@@ -121,7 +121,9 @@ simulées n'est jamais servi pour des mesures réelles.
 
 ## Sécurité
 
-Aucun secret dans le dépôt : `.env` et `firmware/include/secrets.h` sont
-ignorés par Git. Le broker est authentifié avec ACL et n'est pas exposé sur
-Internet. L'API est en lecture (seul l'acquittement d'alerte écrit) et CORS est
-une liste blanche, vide par défaut.
+Aucun secret dans le dépôt : `.env`, `deploy/mosquitto/passwd` et
+`firmware/include/secrets.h` sont ignorés par Git. Le broker est authentifié
+avec ACL (un compte `station` limité aux topics de sa station, un compte
+`platform` en lecture seule hors commandes) et n'est pas exposé sur Internet.
+L'API est en lecture (seul l'acquittement d'alerte écrit) et CORS est une liste
+blanche, vide par défaut.

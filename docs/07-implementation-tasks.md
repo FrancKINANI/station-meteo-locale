@@ -143,10 +143,12 @@ puis consigner commandes et sorties.
 
 **Vérification.**
 ```bash
+make passwd   # ou STATION_PW=... PLATFORM_PW=... make passwd
 make up
 mosquitto_pub -h localhost -t meteo/x/measurements -m '{}'        # refus attendu
 mosquitto_pub -h localhost -u station -P "$STATION_PW" \
-  -t meteo/st-meteo-01/measurements -m '{}'                        # accepté
+  -t meteo/st-meteo-01/measurements -m '{}'                        # accepté ;
+  # le refus croisé se prouve côté abonné (voir tests/test_broker_manual.md)
 ```
 
 ---
