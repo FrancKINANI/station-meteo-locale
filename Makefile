@@ -56,6 +56,7 @@ sim:
 	uv run python -m sim.replay $(SIM_CSV) --speed 43200
 
 backup:
+	@test -f data/meteo.db || { echo "Aucune base à sauvegarder : lancez make db d'abord."; exit 1; }
 	@mkdir -p data/backups
 	uv run python -m services.common.db backup data/backups/meteo-$$(date +%Y%m%d-%H%M%S).db
 
