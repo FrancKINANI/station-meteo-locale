@@ -25,7 +25,7 @@ Une capacité décrite ici n'est pas une capacité disponible.
 | Étape | Conçu | Spécifié | Implémenté | Testé | Validé |
 |---|---|---|---|---|---|
 | Documentation (7 livrables) | oui | — | — | — | — |
-| Socle (I0) | oui | oui | partiel (T-001) | partiel (T-001) | non |
+| Socle (I0) | oui | oui | partiel (T-001, T-002) | partiel (T-001, T-002) | non |
 | Chaîne simulée + interface (I1) | oui | oui | non | non | non |
 | Matériel (I2) | oui | oui | non | non | non |
 | Comparaison externe (I3) | oui | oui | non | non | non |
@@ -84,4 +84,4 @@ Vocabulaire : **conçu** (décision prise et architecture décrite), **spécifi�
 | 2026-12-10 | Première version des 7 livrables (frontend Streamlit) |
 | 2026-12-12 | Frontend natif HTML/CSS/JS (ADR-0013, ADR-0004 remplacé) ; identité de message `(station_id, boot_id, seq)` (ADR-0014) ; progression ML explicite (ADR-0006 révisé) ; roadmap sans coupe calendaire ; sémantique de pluie clarifiée |
 | 2026-12-17 | Inventaire réel documenté (ESP32, Pi 5, DHT11, LDR, MH-RD, gaz non identifié) ; pression absente ; I2/MOD-1 revus ; évolution additive compatible du contrat v1 et ADR-0015 |
-| 2026-12-18 | T-001 : bootstrap du dépôt, fixtures pytest, test de fumée et garde `make backup` ; aucun capteur ni service métier implémenté |
+| 2026-12-18 | T-001 (bootstrap, fixtures pytest, test de fumée, garde `make backup`) et T-002 (config typée, DDL 7 tables, init idempotente, backup) ; aucun capteur ni service métier implémenté |

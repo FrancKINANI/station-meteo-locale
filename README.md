@@ -6,11 +6,11 @@ prévision à court terme (1–3 h) et alerte pluie.
 **Module :** IoT — EFM · **École IA & ML 2026-2027** · **Durée :** 3 semaines
 
 > **État : architecture cible documentée, réalisation progressive.**
-> Le socle I0 est en cours : T-001 (bootstrap, tests de fumée) est fait ;
-> T-002 (configuration + base) et T-003 (broker) restent à faire. Les
-> fonctionnalités décrites ci-dessous restent **conçues et spécifiées**, pas
-> opérationnelles. Le bilan d'état tenu dans `docs/04-architecture-roadmap.md`
-> §4.6 dit ce qui est réellement implémenté, testé et validé.
+> Le socle I0 est en cours : T-001 (bootstrap, tests) et T-002 (configuration
+> + base SQLite) sont faits ; T-003 (broker) reste à faire. Les fonctionnalités
+> décrites ci-dessous restent **conçues et spécifiées**, pas opérationnelles.
+> Le bilan d'état tenu dans `docs/04-architecture-roadmap.md` §4.6 dit ce qui
+> est réellement implémenté, testé et validé.
 
 ## Livrables d'architecture (terminés)
 
@@ -24,7 +24,7 @@ prévision à court terme (1–3 h) et alerte pluie.
 | 6 | Module Specifications (9) | ✅ | `docs/06-module-specs/` |
 | 7 | Implementation Tasks (34) | ✅ | `docs/07-implementation-tasks.md` |
 
-Implémentation : socle I0 en cours, prochaine tâche `T-002` (configuration + base).
+Implémentation : socle I0 en cours, prochaine tâche `T-003` (broker Mosquitto authentifié).
 
 ## Le problème
 
