@@ -448,7 +448,7 @@ lignes/jour) ; prévisions externes purgées à 30 jours ; événements à 90 jo
 | Nominal | 200 | valeurs + `age_s` + badge provenance |
 | Donnée absente | `null` / 404 | « — » + explication |
 | API indisponible | erreur réseau ou 5xx | bandeau « API injoignable », dernière valeur horodatée |
-| Modèle absent | `available:false` | raison affichée (`insufficient_data`, `no_active_model`, `stale_model`) |
+| Modèle absent | `available:false` | raison affichée (`insufficient_data`, `no_active_model`, `stale_model`, `src_mismatch`) |
 | Station muette | `age_s` > 600 | badge « hors ligne » rouge |
 | Frontend seul (port 8080) | origine différente | dépend de `CORS_ORIGINS` ; erreur CORS documentée |
 
@@ -534,7 +534,7 @@ avoir une raison écrite.
 
 | Opération | Budget | Justification |
 |---|---|---|
-| Ingestion d'un message | < 10 ms | une insertion + un calcul MSL |
+| Ingestion d'un message | < 10 ms | une insertion + calcul MSL conditionnel (aucun sans pression mesurée) |
 | Requête dernière mesure | < 20 ms | index sur `(station_id, ts_utc)` |
 | Agrégat 7 jours (5 min) | < 300 ms | agrégation SQL, index, ~2 000 lignes |
 | Page frontend (3 vues) | < 1,5 s | 4 appels API + 2 graphiques SVG |

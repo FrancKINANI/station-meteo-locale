@@ -27,7 +27,7 @@ Règles v1 (chacune produit une alerte typée) :
 |---|---|---|
 | `rain_imminent` | `rain_detected = true` **et** ΔP3h ≤ −0,5 hPa, uniquement si pression locale disponible | warning |
 | `rain_probable` | ΔP3h ≤ −1,5 hPa **et** HR ≥ 85 % **et** (T − Td) ≤ 2 °C, uniquement si pression locale disponible | warning |
-| `heavy_rain` | cumul estimé > 2 mm/h | critical |
+| `heavy_rain` | cumul estimé > 2 mm/h — uniquement avec un pluviomètre calibré, sinon règle désactivée | critical |
 | `sensor_fault` | aucune mesure valide depuis 15 min, ou `sensor_status = error` | info |
 | `external_rain` | probabilité Open-Meteo ≥ 60 % dans les 3 h — **corroboration seulement**, jamais une alerte seule | information affichée |
 

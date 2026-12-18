@@ -73,10 +73,11 @@ frontend/
 
 ### 3. Modèles & alertes
 
-- Prévision locale +1/+2/+3 h (T, P), avec MAE de validation, **skill score vs
+- Prévision locale +1/+2/+3 h (T ; P seulement si un baromètre est disponible),
+  avec MAE de validation, **skill score vs
   persistance**, version et provenance du modèle (`train_src`, période).
 - `available:false` ⇒ raison affichée (`insufficient_data`, `no_active_model`,
-  `stale_model`), jamais une valeur inventée.
+  `stale_model`, `src_mismatch`), jamais une valeur inventée.
 - Probabilité de pluie + règles déclenchées (depuis `evidence_json`).
 - Historique des alertes : état, acquittement, preuve.
 - Panneau santé : broker, base, âge de la dernière mesure, état des modèles

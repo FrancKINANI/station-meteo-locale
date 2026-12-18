@@ -25,14 +25,14 @@ message, pas un capteur cassé), rendu Wokwi (MOD-1).
 | Entrée | Config | `sim.yaml` : scénario, durée, pas, graine, vitesse |
 | Sortie | MQTT | mêmes topics et même schéma que MOD-1, `src="sim"` |
 | Sortie | Fichier | `data/sim/<scenario>_<seed>.csv` (reproductible) |
-| CLI | `python -m sim generate …` puis `python -m sim.replay <csv> --speed 60` | génération séparée du rejeu |
+| CLI | `python -m sim generate …` puis `python -m sim.replay <csv> --speed <facteur>` | génération séparée du rejeu |
 
 ## Temps simulé : deux modes distincts
 
 | Mode | `ts_utc` | Rythme de publication | Usage |
 |---|---|---|---|
 | **Temps réel** (`--speed 1`) | instant présent | 1 message/60 s | démonstration live, test de l'interface « maintenant » |
-| **Rejeu accéléré** (`--speed 60`) | horodatage d'origine du scénario | 60 fois plus rapide | constituer un historique, entraîner, rejouer un front |
+| **Rejeu accéléré** (`--speed N`) | horodatage d'origine du scénario | N fois plus rapide (ex. `60` pour une démo, `43200` pour `make sim` ≈ 720 msg/s) | constituer un historique, entraîner, rejouer un front |
 
 Conséquences à assumer :
 
@@ -71,8 +71,9 @@ luminosité).
 ## Comportement attendu
 
 1. Même graine + même scénario ⇒ série **bit à bit identique** (test).
-2. Vitesse 60 ⇒ 21 jours publiés en < 60 s, sans bloquer le broker (fenêtre de
-   rafale, pause entre lots).
+2. Vitesse 43200 ⇒ 21 jours (30 240 messages) publiés en ≈ 42 s (< 60 s), sans
+   bloquer le broker (rafale contrôlée, pause entre lots) ; `--speed 60` sert
+   aux démonstrations accélérées (60×).
 3. Tous les messages portent `src="sim"`, un `boot_id` unique par exécution de
    rejeu et des `seq` croissants : l'identité de message reste cohérente avec
    ADR-0014.

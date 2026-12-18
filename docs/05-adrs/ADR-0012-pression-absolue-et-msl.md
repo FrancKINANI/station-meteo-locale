@@ -26,8 +26,10 @@ qui rendrait toute analyse et tout modèle absurdes.
   (`services/common/units.py`) et testé (au niveau de
   la mer, l'altitude nulle doit redonner la même valeur ; altitude connue →
   valeur attendue).
-- L'API expose les deux champs ; le frontend affiche la MSL par défaut et
-  l'absolue dans la vue diagnostic.
+- Lorsqu'un baromètre est présent, l'API expose les deux champs et le frontend
+  affiche la MSL par défaut et l'absolue dans la vue diagnostic ; dans
+  l'inventaire actuel sans baromètre, les deux champs restent absents et
+  l'interface signale l'indisponibilité.
 - Les features ML de tendance utilisent la MSL (comparable, homogène) ; la
   tendance étant identique sur une courte durée, le choix ne crée pas
   d'incohérence.

@@ -155,7 +155,7 @@ Hors vision v1, explicitement :
 | Dérive du périmètre (interface web « joli » avant que ça marche) | Retard sur le cœur | Moyenne | Roadmap en tranches verticales, interface minimaliste en I1 |
 | Fuite de secrets dans le dépôt | Faute éliminatoire | Faible | `.env`/`secrets.h` ignorés, contrôle avant rendu, ADR-0009 |
 | Confusion simulation / réel dans le rapport | Perte de crédibilité | Moyenne | Champ `src` obligatoire, badge UI, métriques séparées (ADR-0008) |
-| Capteur de pluie à sortie binaire mal exploité | Fausses alertes | Moyenne | Utiliser aussi la tendance de pression et l'écart de point de rosée ; hystérésis (ADR-0010) |
+| Capteur de pluie à sortie binaire mal exploité | Fausses alertes | Moyenne | Si un baromètre fournit ΔP, croiser avec l'écart de point de rosée ; sinon s'en tenir à l'événement « eau sur plaque », au libellé « risque » et à l'hystérésis, sans inventer de tendance de pression (ADR-0010, ADR-0015) |
 
 ## 1.9 Critères de réussite de la démonstration
 

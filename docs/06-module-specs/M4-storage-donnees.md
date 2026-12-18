@@ -19,7 +19,7 @@ applicatif (le frontend interroge l'API).
 
 ## Schéma
 
-Voir `docs/03-system-architecture.md` §3.6.3 pour le DDL complet. Résumé des
+Voir `docs/03-system-architecture.md` §3.6.4 pour le DDL complet. Résumé des
 responsabilités :
 
 | Table | Rôle | Volume attendu |
@@ -48,9 +48,10 @@ responsabilités :
 1. **`station_id` partout** : aucune table ne suppose une station unique (CAP-14
    ne demandera pas de migration).
 2. **Identité de message `(station_id, boot_id, seq)`** : la déduplication ne
-   dépend jamais de l'horodatage (ADR-0014). `src` n'est pas dans la clé : une
-   mesure simulée ne peut pas écraser une mesure réelle puisqu'elles n'ont jamais
-   la même identité ; `src` reste une dimension de requête et d'affichage.
+   dépend jamais de l'horodatage (ADR-0014). `src` n'est pas dans la clé ; la
+   séparation réel/sim repose sur des stations ou exécutions distinctes
+   (`sim-01` par défaut, `boot_id` par exécution), et `src` reste une dimension
+   de requête et d'affichage.
 3. **`raw_json` conservé** : permet de recalculer la MSL si l'altitude change et
    de diagnostiquer un rejet.
 4. **Pas de type spécifique au moteur** : `TEXT` ISO 8601, `REAL`, `INTEGER`.

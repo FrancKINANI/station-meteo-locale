@@ -53,7 +53,7 @@ test-js:
 sim:
 	@mkdir -p data/sim
 	@test -f $(SIM_CSV) || uv run python -m sim generate --scenario $(SIM_SCENARIO) --days 21 --seed $(SIM_SEED)
-	uv run python -m sim.replay $(SIM_CSV) --speed 60
+	uv run python -m sim.replay $(SIM_CSV) --speed 43200
 
 backup:
 	@mkdir -p data/backups

@@ -18,9 +18,12 @@ valeurs : `real` et `sim`.
 - Il est **déclaré par la source** (firmware, simulateur), jamais déduit par la
   plateforme — une inférence serait fausse au premier rejeu.
 - Il est stocké dans `observations.src`, `local_forecasts.src`,
-  `model_versions.src`.
-- La clé d'unicité inclut `src` : une mesure simulée ne peut pas écraser une
-  mesure réelle au même horodatage.
+  `model_versions.train_src` et `model_versions.eval_src` (ainsi que dans les
+  métadonnées de l'artefact).
+- La déduplication reste fondée sur `(station_id, boot_id, seq)` (ADR-0014) et
+  n'inclut pas `src` : `src` est une dimension de requête et d'affichage ; la
+  séparation des flux repose sur des producteurs/stations distincts (`sim-01`
+  par défaut) et des `boot_id` propres à chaque exécution, pas sur la clé.
 - Le frontend affiche un badge permanent quand la source affichée est `sim`,
   et propose un filtre `real`/`sim`/`tous`.
 - Toute métrique ML est calculée et affichée **par provenance** ; aucun agrégat

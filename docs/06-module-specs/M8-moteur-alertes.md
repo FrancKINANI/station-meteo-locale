@@ -23,8 +23,8 @@ parenthèses.
 
 | Type | Condition | Sévérité | Notes |
 |---|---|---|---|
-| `rain_imminent` | `rain_detected` (5 dernières min) **et** ΔP3h ≤ −0,5 hPa | warning | pluie déjà là, tendance confirmée |
-| `rain_probable` | ΔP3h ≤ −1,5 hPa (−1,0 relâchement) **et** HR ≥ 85 % (80 %) **et** (T−Td) ≤ 2 °C (3 °C) | warning | préventif, libellé « risque » |
+| `rain_imminent` | `rain_detected` (5 dernières min) **et** ΔP3h ≤ −0,5 hPa — uniquement si pression locale disponible | warning | pluie déjà là, tendance confirmée |
+| `rain_probable` | ΔP3h ≤ −1,5 hPa (−1,0 relâchement) **et** HR ≥ 85 % (80 %) **et** (T−Td) ≤ 2 °C (3 °C) — uniquement si pression locale disponible | warning | préventif, libellé « risque » |
 | `heavy_rain` | cumul estimé > 2 mm/h — **uniquement** si un pluviomètre calibré fournit `rain_mm` ; sinon règle désactivée | critical | si capteur analogique non calibré, ne pas l'activer |
 | `sensor_fault` | aucune mesure valide depuis 15 min, ou `sensor_status=error` | info | couvre aussi l'arrêt de la station |
 | `external_rain` | probabilité Open-Meteo ≥ 60 % dans 3 h | info (affichage) | jamais notifié seul |

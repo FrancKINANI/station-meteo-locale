@@ -46,8 +46,10 @@ dérive, et repart de 1970 à chaque coupure.
 - Les tests doivent figer le temps (`freezegun`) pour être déterministes.
 
 **Neutres**
-- Résolution minute en base : suffisante pour 60 s d'échantillonnage, et évite
-  les collisions d'arrondi. Le message d'origine est conservé en `raw_json`.
+- Résolution seconde conservée en base (`ts_utc` ISO 8601) : suffisante pour
+  60 s d'échantillonnage, sans collision d'identité puisque la déduplication
+  repose sur `(station_id, boot_id, seq)` (ADR-0014). Le message d'origine est
+  conservé en `raw_json`.
 
 ## Alternatives écartées
 

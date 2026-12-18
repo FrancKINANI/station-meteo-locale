@@ -72,7 +72,7 @@ commit. Ajouter un framework frontend.
 | T-033 | Sauvegarde/restauration + procédure edge | MOD-9 | I6 | T-002 | 2 h |
 | T-034 | Documentation finale + figures + bilan d'état | MOD-9 | I6 | tout | 5 h |
 
-Total ≈ 150 h. Repère : 15 jours ouvrés ≈ 105 h de travail effectif. L'écart
+Total ≈ 165 h (166 h en sommant les estimations). Repère : 15 jours ouvrés ≈ 105 h de travail effectif. L'écart
 n'est pas un problème de planification à corriger en supprimant des tâches :
 il indique **où l'on s'arrêtera probablement** (I4a/I4b au minimum). Le bilan
 d'état (§4.6 du document 4) dira exactement où.
@@ -186,8 +186,10 @@ identité cohérente.
 **Étapes.**
 1. Chaque message reçoit un `boot_id` unique par exécution et des `seq`
    croissants ; validation du schéma **avant** publication.
-2. `--speed 1` (temps réel) et `--speed 60` (rejeu accéléré) ; `ts_utc` =
-   horodatage d'origine du scénario dans les deux cas.
+2. `--speed` est un facteur d'accélération du temps réel (1 = temps réel,
+   60 = démonstration 60×) ; `--speed 43200` (défaut de `make sim`) publie
+   21 jours en ≈ 42 s ; `ts_utc` = horodatage d'origine du scénario dans tous
+   les cas.
 3. Publication par lots (200 messages, pause), `--station-id sim-01` par défaut.
 4. Tests avec faux client paho : ordre, identité, conformité, comptage.
 
@@ -380,7 +382,7 @@ doublon non affiché, erreur API gérée, `make test` et `make test-js` verts.
 | T-023 | GBM par cible × horizon, sélection si gain ≥ 2 %, registry avec `train_src`/`eval_src` | M7 | rechargement d'artefact → prédictions identiques |
 | T-024 | `/local/forecast` : réassemblage delta, bornes, `available:false` motivé, `src_mismatch` | M7 | tests réassemblage + refus |
 | T-025 | vue modèles : valeurs, MAE, skill score, version et provenance du modèle | M6 | cas `available:false` lisible |
-| T-026 | règles pures, hystérésis, horloge injectée, désactivation de `heavy_rain` sans pluviomètre | M8 | table de tests seuils/relâchement |
+| T-026 | règles pures, hystérésis, horloge injectée, désactivation de `heavy_rain` sans pluviomètre et des règles ΔP sans pression locale | M8 | table de tests seuils/relâchement |
 | T-027 | machine à états persistée, cooldown 60 min, `evidence_json`, reprise après redémarrage | M8 | transitions + redémarrage |
 | T-028 | client Telegram mocké, retry 3×, `acked_at` idempotent | M8 | double acquittement → 204/204 |
 | T-029 | scénarios `rain_front` (1 alerte), `stable` (0), `sensor_dropout` (1 info) | M8 | suite pytest sans réseau |
