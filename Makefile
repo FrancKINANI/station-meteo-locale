@@ -99,7 +99,7 @@ sensors-upload:
 
 sensors-monitor:
 	@mkdir -p data
-	$(PIO) device monitor --project-dir $(SENSOR_PROJECT) --baud $(SERIAL_BAUD) $(if $(PORT),--port $(PORT)) 2>&1 | tee -a data/esp32-sensor-output.log
+	script -q -e -f -a -c '$(PIO) device monitor --project-dir $(SENSOR_PROJECT) --baud $(SERIAL_BAUD) $(if $(PORT),--port $(PORT))' data/esp32-sensor-output.log
 
 sensors-run:
 	@$(MAKE) --no-print-directory sensors-upload
