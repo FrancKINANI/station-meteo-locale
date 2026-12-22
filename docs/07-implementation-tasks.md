@@ -48,7 +48,7 @@ intégrations optionnelles dépendant d'Internet.
 | Phase | ID | Tâche | Module | Dépend de | Est. |
 |---|---|---|---|---|---|
 | P0 | T-035 | Vérification matérielle et électrique (carte, modules, tensions, brochage, LED) | MOD-1, M9 | — | 4 h |
-| P1 | T-036 | Tests capteurs individuels (DHT11, LDR, pluie, MQ-135 brut) | MOD-1 | T-035 | 6 h |
+| P1 | T-036 | Tests capteurs individuels (DHT11, LDR, pluie, MQ-135 brut) (terminé) | MOD-1 | T-035 | 6 h |
 | P2 | T-013 | Architecture firmware modulaire + évolution additive telemetry-v1 + SIM_MODE | MOD-1 | T-036 | 5 h |
 | P2 | T-014 | Drivers réels DHT11, LDR, module de pluie, MQ-135 brut + NTP | MOD-1 | T-013, T-035, T-036 | 8 h |
 | P2 | T-015 | Firmware : tampon NVS, reconnexion, LWT | MOD-1 | T-014 | 5 h |
@@ -437,6 +437,9 @@ le firmware intégré.
 
 **Vérification.** Relevés par capteur (valeurs brutes, états, erreurs) dans le
 journal de bord ; seuls les capteurs vérifiés sont activables (`ENABLE_*`).
+
+**État.** Terminé et accepté le 2026-12-22 — relevés dans
+`docs/08-hardware-audit.md` ; valeurs brutes uniquement, limites documentées.
 
 ---
 

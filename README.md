@@ -7,9 +7,11 @@ prévision à court terme (1–3 h) et alerte pluie.
 
 > **État : architecture cible documentée, réalisation progressive.**
 > Le socle I0 est fait (T-001 bootstrap, T-002 configuration + base SQLite,
-> T-003 broker authentifié + ACL, vérifié sur broker réel). La suite suit
-> désormais l'ordre matériel-first : vérification électrique du matériel et des
-> capteurs, firmware ESP32 intégré, réseau local, broker local, ingestion,
+> T-003 broker authentifié + ACL, vérifié sur broker réel) et les tests
+> capteurs individuels T-036 sont acceptés (relevés bruts dans
+> `docs/08-hardware-audit.md`). La suite suit désormais l'ordre matériel-first :
+> consolidation matérielle (T-035), firmware ESP32 intégré, réseau local,
+> broker local, ingestion,
 > SQLite, API FastAPI, dashboard, puis analytique/prévision. Les
 > fonctionnalités décrites ci-dessous restent **conçues et spécifiées**, pas
 > opérationnelles. Le bilan d'état tenu dans
@@ -28,9 +30,11 @@ prévision à court terme (1–3 h) et alerte pluie.
 | 6 | Module Specifications (9) | ✅ | `docs/06-module-specs/` |
 | 7 | Implementation Tasks (39) | ✅ | `docs/07-implementation-tasks.md` |
 
-Implémentation : socle I0 terminé (T-001 à T-003), prochaine étape `T-035`
-(vérification matérielle et électrique : carte, modules, tensions, brochage et
-conflit LED), puis tests capteurs individuels.
+Implémentation : socle I0 terminé (T-001 à T-003) et tests capteurs
+individuels T-036 acceptés (relevés bruts dans
+`docs/08-hardware-audit.md`). Prochaine étape : `T-013` (architecture firmware
+modulaire), avec consolidation `T-035` (mesures électriques, diviseur TP3,
+conflit LED) avant `T-014`.
 
 ## Le problème
 

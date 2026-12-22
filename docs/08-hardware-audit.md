@@ -1,7 +1,8 @@
 # Audit matériel — conception de la station météo
 
-**Date :** 2026-12-21 · **État :** audit documentaire et affectations de travail ;
-aucun câblage validé et aucune mesure électrique reportée
+**Date :** 2026-12-22 · **État :** audit documentaire et affectations de travail ;
+test capteurs individuels T-036 effectué et accepté (relevés bruts ci-dessous) ;
+câblage définitif, diviseur TP3 et conflit LED restent à consolider
 
 ## Inventaire actuel
 
@@ -35,6 +36,24 @@ les niveaux maximaux des sorties, ni les valeurs du diviseur TP3.
 Aucune connection n'est déclarée validée. Le tableau complet, le diagramme,
 la formule du pont LDR et les protections figurent dans
 [MOD-1](06-module-specs/M1-firmware-acquisition.md).
+
+## Relevés du test capteurs (T-036 — 2026-12-22)
+
+Test réalisé avec `tests/test_capteurs.cpp` sur ESP32-D0WDQ6-V3
+(`/dev/ttyUSB0`, CP2102) ; logs horodatés dans `data/logs/`. Valeurs brutes
+uniquement, aucune calibration ni conversion d'unité.
+
+| Capteur | Relevé observé | Statut |
+|---|---|---|
+| DHT11 GPIO4 | 18,2–18,3 °C et 75 % HR sur 8 cycles consécutifs ; lectures intermittentes ensuite lors de réouvertures du moniteur | accepté pour T-036 ; contact/pull-up à surveiller |
+| MQ-135 GPIO34 (via diviseur TP3) | ADC brut 179–388, tension 288–530 mV ; pas de conversion gaz | accepté pour T-036 ; identité/préchauffage/diviseur à consigner |
+| Pluie DO GPIO27 | `DO=1` à sec (`PAS DE DETECTION`) | accepté pour T-036 ; test humide et polarité réelle non consignés |
+| LDR GPIO32 | ADC 0, 142 mV sous luminosité constante | accepté pour T-036 ; plage sombre/éclairé à relever, aucune valeur lux |
+
+Aucun reboot ni crash n'a été observé pendant les captures ; le crash
+`Interrupt wdt timeout` constaté antérieurement n'a pas été reproduit. Le test
+capteurs individuels (T-036) est considéré OK au 2026-12-22 ; il ne vaut pas
+validation du firmware intégré ni des grandeurs calibrées.
 
 ## Contraintes électriques impératives
 

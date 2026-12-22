@@ -336,14 +336,16 @@ coupe légitime est celle qui préserve un état cohérent et une parole honnêt
 
 ## 4.6 Bilan de fin de temps (gabarit à remplir)
 
-État au 2026-12-21 : socle I0 implémenté/testé (T-001 à T-003, broker vérifié
-manuellement sur Mosquitto réel) ; aucune capacité métier ni aucun capteur
-validé. Le contrat `telemetry-v1` inclut l'ajout documentaire optionnel
-`gas_adc_raw` (ADR-0017) ; la migration SQLite correspondante reste à faire.
+État au 2026-12-22 : socle I0 implémenté/testé (T-001 à T-003, broker vérifié
+manuellement sur Mosquitto réel) et tests capteurs individuels T-036 acceptés
+(relevés bruts dans `docs/08-hardware-audit.md`) ; aucune capacité métier ni
+aucun capteur dans le firmware intégré. Le contrat `telemetry-v1` inclut
+l'ajout documentaire optionnel `gas_adc_raw` (ADR-0017) ; la migration SQLite
+correspondante reste à faire.
 
 | Capacité | Conçu | Spécifié | Implémenté | Testé | Validé | Notes |
 |---|---|---|---|---|---|---|
-| CAP-01 Acquisition | oui | oui | non | non | non | matériel à vérifier (P0–P2) |
+| CAP-01 Acquisition | oui | oui | non | non | partiel (T-036) | capteurs testés isolément ; firmware intégré P2 à faire |
 | CAP-02 Connectivité | oui | oui | non | non | non | réseau local routeur/hotspot hors ligne |
 | CAP-03 Stockage | oui | oui | partiel (T-002) | partiel (T-002) | non | base créée ; ingestion non implémentée |
 | CAP-04 Supervision | oui | oui | non | non | non | dashboard P8 |
