@@ -134,6 +134,14 @@ ruff…) sont installées dans `.venv` par `uv sync` et verrouillées par
 `uv tool run` (cache uv, installations ESP32 dans `~/.platformio`), sans
 installation système supplémentaire.
 
+Le test hôte C++ du firmware (`tests/test_firmware_contract.py`, exécuté par
+`make test`) compile avec **`g++`**, fourni par le paquet Arch **`gcc`** :
+
+```bash
+omarchy pkg add gcc             # ou sudo pacman -S --needed gcc
+g++ --version                   # vérifie le compilateur C++
+```
+
 ## Téléverser le test capteurs sur l'ESP32
 
 Le test matériel actuel est [`tests/test_capteurs.cpp`](tests/test_capteurs.cpp).
