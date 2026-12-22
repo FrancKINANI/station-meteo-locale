@@ -63,9 +63,11 @@ Chaque capacité est suivie sur cinq axes : **conçu** (décrite ici),
 existant), **testé** (tests verts), **validé** (vérifié sur données réelles, ou
 déclaré « validé sur simulation »).
 
-**État au 2026-12-21** : toutes les capacités `M` sont conçues et spécifiées ;
-le socle I0 est implémenté/testé (T-001 à T-003), aucune capacité métier n'est
-encore implémentée. Le tableau vivant de ces statuts est tenu dans
+**État au 2026-12-22** : toutes les capacités `M` sont conçues et spécifiées ;
+le socle I0 est implémenté/testé (T-001 à T-003), les tests capteurs T-036 sont
+acceptés avec leurs limites et l'architecture firmware T-013 est partiellement
+implémentée/testée (simulation, contrat, diagnostic des défaillances). Le
+tableau vivant de ces statuts est tenu dans
 `docs/04-architecture-roadmap.md` §4.6 — une seule source de vérité, pour
 éviter deux tableaux qui divergent.
 

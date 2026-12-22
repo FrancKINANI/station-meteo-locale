@@ -50,6 +50,11 @@ uniquement, aucune calibration ni conversion d'unité.
 | Pluie DO GPIO27 | `DO=1` à sec (`PAS DE DETECTION`) | accepté pour T-036 ; test humide et polarité réelle non consignés |
 | LDR GPIO32 | ADC 0, 142 mV sous luminosité constante | accepté pour T-036 ; plage sombre/éclairé à relever, aucune valeur lux |
 
+Ce comportement fait partie des attendus IoT/edge : le firmware
+T-013 rejette la lecture DHT (`sensor_health.dht11=error`, champ omis) tout en
+publiant les autres canaux avec `sensor_status=partial`, sans redémarrage ni
+valeur inventée.
+
 Aucun reboot ni crash n'a été observé pendant les captures ; le crash
 `Interrupt wdt timeout` constaté antérieurement n'a pas été reproduit. Le test
 capteurs individuels (T-036) est considéré OK au 2026-12-22 ; il ne vaut pas

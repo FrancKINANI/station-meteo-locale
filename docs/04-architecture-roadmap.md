@@ -337,23 +337,26 @@ coupe légitime est celle qui préserve un état cohérent et une parole honnêt
 ## 4.6 Bilan de fin de temps (gabarit à remplir)
 
 État au 2026-12-22 : socle I0 implémenté/testé (T-001 à T-003, broker vérifié
-manuellement sur Mosquitto réel) et tests capteurs individuels T-036 acceptés
-(relevés bruts dans `docs/08-hardware-audit.md`) ; aucune capacité métier ni
-aucun capteur dans le firmware intégré. Le contrat `telemetry-v1` inclut
-l'ajout documentaire optionnel `gas_adc_raw` (ADR-0017) ; la migration SQLite
-correspondante reste à faire.
+manuellement sur Mosquitto réel), tests capteurs individuels T-036 acceptés
+(relevés bruts dans `docs/08-hardware-audit.md`) et architecture firmware
+modulaire T-013 implémentée/testée sur hôte (`SIM_MODE`, messages `telemetry-v1`
+conformes, rejet des valeurs aberrantes et diagnostic des défaillances). Le
+firmware intégré réel (drivers validés, NTP, 30 min de mesures), le réseau/MQTT,
+le tampon NVS et Wokwi restent à faire (T-014 à T-016). Le contrat
+`telemetry-v1` inclut l'ajout documentaire optionnel `gas_adc_raw` (ADR-0017) ;
+la migration SQLite correspondante reste à faire.
 
 | Capacité | Conçu | Spécifié | Implémenté | Testé | Validé | Notes |
 |---|---|---|---|---|---|---|
-| CAP-01 Acquisition | oui | oui | non | non | partiel (T-036) | capteurs testés isolément ; firmware intégré P2 à faire |
+| CAP-01 Acquisition | oui | oui | partiel (T-013) | partiel (T-013) | partiel (T-036) | modules et diagnostics compilent ; capteurs testés isolément ; drivers réels/NTP et 30 min `real` en T-014 |
 | CAP-02 Connectivité | oui | oui | non | non | non | réseau local routeur/hotspot hors ligne |
 | CAP-03 Stockage | oui | oui | partiel (T-002) | partiel (T-002) | non | base créée ; ingestion non implémentée |
 | CAP-04 Supervision | oui | oui | non | non | non | dashboard P8 |
 | CAP-05 Comparaison | oui | oui | non | non | non | Open-Meteo optionnel Internet |
 | CAP-06 Prévision | oui | oui | non | non | non | P9 ; pression indisponible |
 | CAP-07 Alerte | oui | oui | non | non | non | Telegram optionnel |
-| CAP-08 Simulation | oui | oui | non | non | non | support optionnel |
-| CAP-09 Exploitabilité | oui | oui | non | non | non | socle I0 seul ; P0–P9 à faire |
+| CAP-08 Simulation | oui | oui | partiel (T-013) | partiel (T-013) | partiel (T-013) | `SIM_MODE` émet des messages v1 `src=sim` ; générateur/rejeu Python (T-004/005) et Wokwi (T-016) à faire |
+| CAP-09 Exploitabilité | oui | oui | partiel (T-001/T-013) | partiel | non | socle I0 + outillage firmware ; P0–P9 à poursuivre |
 
 Règle de lecture : une case vide n'est pas un échec, c'est une information
 exacte. Une case cochée sans preuve dans le dépôt est un mensonge.

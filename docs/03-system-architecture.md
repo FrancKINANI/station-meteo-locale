@@ -568,7 +568,10 @@ avoir une raison écrite.
 | Internet absent | erreurs HTTP externes | comparaison externe figée/indisponible, notifications distantes désactivées | cœur local inchangé ; dernière prévision avec âge ; alerte persistée dans l'interface |
 | Open-Meteo indisponible / quota | HTTP ≠ 200, timeout | comparaison figée | cache 30 min, âge affiché, retry exponentiel |
 | Horloge ESP32 fausse | écart `ts_utc`/`received_at` | axe temporel suspect | NTP boot + horaire, flag `clock_skew`, identité insensible à l'horloge |
-| Capteur débranché | `null` + `read_errors` | trou dans une courbe | message partiel, événement `sensor_fault` |
+| Capteur débranché ou lecture ratée | `null`/champ omis + `sensor_health=error` + `read_errors` | trou dans une courbe, `sensor_status=partial` | message partiel, nouvel essai au cycle suivant, événement `sensor_fault` |
+| Capteur intermittent ou valeur aberrante (`NaN`, hors plage) | validation du driver et bornes du contrat | seul le canal fautif est omis, jamais `0` ni clampé | rejet + compteur d'erreurs + diagnostic par capteur ; autres capteurs publiés |
+| ADC collé à 0/4095 ou bruité | codes bruts + moyenne 8 lectures (DO pluie : majorité 5) | valeur brute sans unité, interprétation limitée | pas de rejet arbitraire sans calibration ; détection ultérieure par analytique ; contrôle électrique T-035 |
+| Redémarrage/crash ESP32 (watchdog, brownout, panic) | `# reset_reason=...` au boot, nouveau `boot_id` | `seq` repart à 0, coupure visible | identité `(station_id, boot_id, seq)`, tampon NVS T-015, déduplication serveur |
 | API arrêtée | erreur `fetch` | bandeau « API injoignable » | dernière valeur conservée avec horodatage, arrêt du polling après 3 échecs |
 | Frontend ouvert en `:8080` sans CORS | erreur CORS console | aucune donnée | message explicite + procédure documentée |
 | Modèle absent/périmé | registry | pas de prévision locale | `available:false` + raison, jamais de valeur inventée |

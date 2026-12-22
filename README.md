@@ -7,11 +7,13 @@ prévision à court terme (1–3 h) et alerte pluie.
 
 > **État : architecture cible documentée, réalisation progressive.**
 > Le socle I0 est fait (T-001 bootstrap, T-002 configuration + base SQLite,
-> T-003 broker authentifié + ACL, vérifié sur broker réel) et les tests
-> capteurs individuels T-036 sont acceptés (relevés bruts dans
-> `docs/08-hardware-audit.md`). La suite suit désormais l'ordre matériel-first :
-> consolidation matérielle (T-035), firmware ESP32 intégré, réseau local,
-> broker local, ingestion,
+> T-003 broker authentifié + ACL, vérifié sur broker réel), les tests capteurs
+> individuels T-036 sont acceptés (relevés bruts dans
+> `docs/08-hardware-audit.md`) et l'architecture firmware modulaire T-013 est
+> en place (`SIM_MODE`, contrat `telemetry-v1` validé sur hôte, défaillances
+> capteurs diagnostiquées). La suite suit l'ordre matériel-first :
+> consolidation matérielle (T-035), drivers réels et NTP (T-014), puis réseau
+> local, broker local, ingestion,
 > SQLite, API FastAPI, dashboard, puis analytique/prévision. Les
 > fonctionnalités décrites ci-dessous restent **conçues et spécifiées**, pas
 > opérationnelles. Le bilan d'état tenu dans
@@ -30,11 +32,12 @@ prévision à court terme (1–3 h) et alerte pluie.
 | 6 | Module Specifications (9) | ✅ | `docs/06-module-specs/` |
 | 7 | Implementation Tasks (39) | ✅ | `docs/07-implementation-tasks.md` |
 
-Implémentation : socle I0 terminé (T-001 à T-003) et tests capteurs
-individuels T-036 acceptés (relevés bruts dans
-`docs/08-hardware-audit.md`). Prochaine étape : `T-013` (architecture firmware
-modulaire), avec consolidation `T-035` (mesures électriques, diviseur TP3,
-conflit LED) avant `T-014`.
+Implémentation : socle I0 terminé (T-001 à T-003), tests capteurs individuels
+T-036 acceptés (relevés bruts dans `docs/08-hardware-audit.md`) et architecture
+firmware modulaire T-013 en place (mode `SIM_MODE`, messages `telemetry-v1`
+simulés validés, diagnostic des défaillances capteurs). Prochaines étapes :
+`T-035` (mesures électriques, diviseur TP3, conflit LED), puis `T-014`
+(drivers réels, NTP, relevés `real` de 30 min).
 
 ## Le problème
 
@@ -121,8 +124,8 @@ make setup                      # crée .venv (uv sync --extra dev) + .env
 make passwd                     # comptes MQTT station + platform (une fois, saisie masquée)
 make up                         # broker Mosquitto local (poste portable Linux)
 make db                         # schéma SQLite
-# étapes suivantes : T-035 vérification matérielle, T-036 tests capteurs,
-# puis firmware ESP32, Wi-Fi local, ingestion, API, dashboard, analytique/prévision
+# étapes suivantes : T-035 vérification matérielle, T-014 drivers réels/NTP,
+# puis Wi-Fi local, ingestion, API, dashboard, analytique/prévision
 ```
 
 Toutes les dépendances Python (FastAPI, paho-mqtt, pandas, scikit-learn, pytest,
@@ -168,6 +171,35 @@ le cache uv. Vérifier le câblage et les limites électriques 3,3 V avant de
 connecter les capteurs ; ce test affiche les valeurs ADC brutes, pas des
 mesures calibrées de gaz ou de luminosité.
 
+## Firmware intégré (T-013)
+
+Le firmware modulaire est dans [`firmware/src/`](firmware/src) et son projet
+PlatformIO dans [`firmware/platformio.ini`](firmware/platformio.ini). Deux
+environnements de compilation sont définis :
+
+- `esp32dev` : mode réel (`SIM_MODE=0`, station `st-meteo-01`) ;
+- `wokwi` : simulation (`SIM_MODE=1`, station `sim-01`, cycle 5 s), qui force
+  `src=sim` et produit des messages valides contre `telemetry-v1`.
+
+```bash
+make firmware-build             # compile le mode réel
+make firmware-build-sim         # compile le mode simulation
+uv run pytest tests/test_firmware_contract.py -v
+```
+
+À ce stade (T-013), la publication `mqtt_publisher` écrit le topic et le JSON
+sur la sortie série ; le transport Wi-Fi/MQTT, le tampon NVS, la reconnexion et
+le LWT seront branchés en T-015/T-038. NTP et la validation électrique des
+drivers réels (T-035) restent à faire avant T-014.
+
+Les défaillances capteurs sont traitées comme des états normaux : une valeur
+`NaN`/hors plage est rejetée et omise (jamais remplacée par 0), le compteur
+`read_errors` et `sensor_health` sont renseignés, les autres capteurs continuent
+et `sensor_status` passe à `partial` ou `error`. Un redémarrage tire un nouveau
+`boot_id`, remet `seq` à 0 et journalise `# reset_reason=...`. Détail dans
+[MOD-1](docs/06-module-specs/M1-firmware-acquisition.md) et
+[§3.9](docs/03-system-architecture.md).
+
 Mode « interface seule » (pendant le développement du frontend) :
 
 ```bash
@@ -179,7 +211,7 @@ make frontend-dev               # http://localhost:8080 — exige CORS_ORIGINS
 ```
 contracts/        schéma JSON du message de télémétrie (source de vérité)
 frontend/         interface web native (index.html, src/js, src/css, test)
-firmware/         croquis ESP32 (src/), projet PlatformIO du test capteurs, Wokwi (wokwi/)
+firmware/         firmware intégré modulaire (src/, platformio.ini), projet PlatformIO du test capteurs, Wokwi (wokwi/)
 services/         common (config, DB, unités) · ingest (MQTT→DB) · api (REST + statique)
 ml/               features, entraînement, artefacts versionnés
 sim/              générateur et rejeu de données simulées

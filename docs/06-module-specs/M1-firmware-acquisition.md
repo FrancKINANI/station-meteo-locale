@@ -51,6 +51,7 @@ Le code doit être organisé avant d'écrire les drivers :
 
 ```text
 firmware/src/
+  model.h                   types partagés (mesures optionnelles, qualité, diagnostic)
   config/pins.h             affectation de travail (GPIO4/27/32/34 ; LED à trancher) et options ENABLE_*
   config/settings.h         intervalle, station_id, SIM_MODE
   drivers/dht11.*           température/humidité, contrôle cadence et checksum
@@ -73,6 +74,45 @@ par démarrage et `seq` croissant identifient `(station_id, boot_id, seq)`.
 Les messages en tampon sont conservés entièrement sérialisés, avec leur
 identité, `ts_utc`, `src` et diagnostic d'origine. `src=real` s'applique aux
 lectures physiques (même partielles) ; tout générateur/Wokwi porte `src=sim`.
+
+## Défaillances capteurs, valeurs aberrantes et redémarrages
+
+En IoT/edge, un capteur débranché, un contact intermittent, une lecture `NaN`,
+une valeur hors plage ou un redémarrage sont des états attendus à diagnostiquer,
+pas des exceptions à masquer. Le firmware les traite comme suit :
+
+- **Isolation par capteur.** Chaque driver est lu et validé indépendamment ; un
+  échec n'empêche ni la lecture des autres capteurs ni la publication du cycle.
+  Aucune boucle de retry bloquante : le cycle suivant retente naturellement.
+- **Rejet strict, jamais de valeur inventée.** `NaN`, infini, température hors
+  `[-40, 60] °C`, humidité hors `[0, 100] %` ou code ADC hors `[0, 4095]` sont
+  rejetés. Le champ correspondant est **omis** du message ; il n'est jamais
+  remplacé par `0`, par une valeur clampée ou par la dernière mesure connue.
+  Chaque échec incrémente `quality.read_errors` et passe le capteur à `error`.
+- **Dégradation explicite.** Si au moins un canal actif reste valide,
+  `quality.sensor_status=partial` ; si tous les capteurs actifs échouent, il
+  vaut `error`. Un capteur désactivé vaut `disabled` ; le gaz non vérifié reste
+  `pending_identification` ou `disabled` et `gas_adc_raw` reste absent.
+- **Bruit et rebonds.** Les ADC sont moyennés sur 8 lectures et le DO pluie est
+  confirmé par majorité sur 5 lectures espacées, sans transformer ces valeurs
+  en mesures calibrées. Un code ADC collé à `0` ou `4095` reste un code brut
+  valide : sans référence ou calibration, le firmware ne peut pas le déclarer
+  fautif (une saturation ou un capteur muet pourra être signalé par
+  l'analytique). Une panne électrique (court-circuit, 5 V sur GPIO) relève de la
+  vérification matérielle, pas du firmware.
+- **Intermittence DHT11.** Une lecture ratée omet température et humidité pour
+  ce cycle et sera retentée au cycle suivant ; la cadence minimale du driver est
+  de 2 s et le cycle nominal de 60 s. Le test T-036 a montré ce cas sur le
+  matériel réel : il produit un message partiel, pas un arrêt.
+- **Redémarrage ou crash.** Chaque boot tire un nouveau `boot_id` et remet
+  `seq` à 0 ; l'identité serveur `(station_id, boot_id, seq)` distingue les
+  deux démarrages. Le motif de reset (`poweron`, `brownout`, `task_wdt`,
+  `panic`, etc.) est journalisé au boot sur la sortie série
+  (`# reset_reason=...`). Le tampon NVS et la reprise réseau sont traités en
+  T-015.
+- **Simulation.** `SIM_MODE=1` garde le même pipeline de sérialisation et force
+  `src=sim` ; les messages simulés sont validés contre `telemetry-v1` par un
+  test hôte qui compile les modules purs du firmware.
 
 ## Interfaces et configuration
 

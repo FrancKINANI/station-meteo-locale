@@ -17,7 +17,7 @@ Audit matériel complémentaire : [`08-hardware-audit.md`](08-hardware-audit.md)
 recense l'inventaire, les écarts et l'état des mesures physiques. Il ne change
 pas le découpage des sept livrables d'architecture ci-dessus.
 
-## État du projet (2026-12-21)
+## État du projet (2026-12-22)
 
 Le projet est une **architecture cible documentée**, réalisée progressivement.
 Une capacité décrite ici n'est pas une capacité disponible. La séquence
@@ -31,11 +31,11 @@ analytique/anomalies/prévisions.
 | Documentation (7 livrables) | oui | — | — | — | — |
 | Socle (I0 : T-001 à T-003) | oui | oui | oui (T-001 à T-003) | oui (T-001 à T-003, ACL sur broker réel) | oui (porte I0) |
 | Vérification matérielle/électrique (P0) | oui | oui | non | non | non |
-| Tests capteurs individuels (P1) | oui | oui | non | non | non |
-| Firmware ESP32 + réseau/broker local (P2–P4) | oui | oui | non | non | non |
+| Tests capteurs individuels (P1) | oui | oui | oui (sketch T-036) | oui (relevés série) | partiel (T-036 accepté, limites documentées) |
+| Firmware ESP32 + réseau/broker local (P2–P4) | oui | oui | partiel (T-013) | partiel (T-013, hôte) | non |
 | Ingestion + SQLite + API + dashboard (P5–P8) | oui | oui | non | non | non |
 | Analytique, anomalies, prévisions, alertes (P9) | oui | oui | non | non | non |
-| Support simulation (optionnel) | oui | oui | non | non | non |
+| Support simulation (optionnel) | oui | oui | partiel (T-013) | partiel (T-013) | non (T-004/005/016 à faire) |
 | Intégrations Internet Open-Meteo/Telegram (optionnelles) | oui | oui | non | non | non |
 | Consolidation | oui | oui | non | non | non |
 
@@ -80,7 +80,7 @@ Vocabulaire : **conçu** (décision prise et architecture décrite), **spécifi�
 | CAP-05 Comparaison externe | MOD-5, MOD-6 | ADR-0005, ADR-0012, ADR-0016 | T-017 → T-019 (optionnel Internet) |
 | CAP-06 Prévision locale | MOD-7 | ADR-0006, ADR-0008 | T-039, T-020 → T-025 |
 | CAP-07 Alerte | MOD-8 | ADR-0010, ADR-0016 | T-026 → T-030 |
-| CAP-08 Simulation | MOD-2 | ADR-0007, ADR-0008 | T-004, T-005 (support optionnel) |
+| CAP-08 Simulation | MOD-2 | ADR-0007, ADR-0008 | T-004, T-005, T-013, T-016 |
 | CAP-09 Exploitabilité | MOD-9 | ADR-0003, ADR-0009, ADR-0016 | T-001, T-031 → T-034 |
 
 ## Journal des révisions
@@ -92,3 +92,4 @@ Vocabulaire : **conçu** (décision prise et architecture décrite), **spécifi�
 | 2026-12-17 | Inventaire réel documenté (ESP32, Pi 5, DHT11, LDR, MH-RD, gaz non identifié) ; pression absente ; I2/MOD-1 revus ; évolution additive compatible du contrat v1 et ADR-0015 |
 | 2026-12-18 | T-001 (bootstrap, fixtures pytest, test de fumée, garde `make backup`), T-002 (config typée, DDL 7 tables, init idempotente, backup) et T-003 (broker Mosquitto authentifié, ACL par station, `make passwd`, test manuel broker réel) ; aucun capteur ni service métier implémenté |
 | 2026-12-21 | Poste portable Linux (Omarchy / Arch) comme serveur local, Pi 5 différé, deux scénarios réseau et cœur hors ligne (ADR-0016) ; brochage de travail GPIO4/27/32/34, diviseur TP3 MQ-135, conflit LED GPIO26/GPIO2 et ajout additif `gas_adc_raw` brut (ADR-0017) ; audit matériel, README, vision, périmètre, architecture, roadmap, specs M1–M9 et tâches révisés selon l'ordre matérielle-first P0–P9 |
+| 2026-12-22 | Tests capteurs T-036 acceptés avec relevés bruts ; T-013 architecture firmware modulaire, `SIM_MODE`, messages simulés conformes `telemetry-v1` et diagnostic des défaillances/valeurs aberrantes implémentés et testés sur hôte ; firmware réel/NTP et réseau/MQTT restent à faire |

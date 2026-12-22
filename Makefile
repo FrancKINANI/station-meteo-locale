@@ -1,9 +1,10 @@
-.PHONY: help setup up down passwd db ingest api frontend-dev sim test test-js lint backup clean sensors-build sensors-upload sensors-monitor sensors-run
+.PHONY: help setup up down passwd db ingest api frontend-dev sim test test-js lint backup clean sensors-build sensors-upload sensors-monitor sensors-run firmware-build firmware-build-sim
 
 SIM_SCENARIO ?= rain_front
 SIM_SEED ?= 42
 SIM_CSV := data/sim/$(SIM_SCENARIO)_$(SIM_SEED).csv
 SENSOR_PROJECT := firmware/test-capteurs
+FIRMWARE_PROJECT := firmware
 SERIAL_BAUD ?= 115200
 PIO ?= uv tool run --from platformio pio
 
@@ -25,6 +26,8 @@ help:
 	@echo "sensors-upload   compile + téléverse sur l'ESP32 (PORT=/dev/ttyUSB0)"
 	@echo "sensors-monitor  moniteur série 115200 + nouveau log par exécution"
 	@echo "sensors-run      téléverse puis ouvre le moniteur"
+	@echo "firmware-build   compile le firmware intégré (mode réel)"
+	@echo "firmware-build-sim compile le firmware intégré (SIM_MODE=1, src=sim)"
 
 setup:
 	uv sync --extra dev
@@ -106,3 +109,9 @@ sensors-monitor:
 sensors-run:
 	@$(MAKE) --no-print-directory sensors-upload
 	@$(MAKE) --no-print-directory sensors-monitor
+
+firmware-build:
+	$(PIO) run --project-dir $(FIRMWARE_PROJECT)
+
+firmware-build-sim:
+	$(PIO) run --project-dir $(FIRMWARE_PROJECT) --environment wokwi
