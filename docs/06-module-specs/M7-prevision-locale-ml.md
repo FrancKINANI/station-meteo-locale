@@ -1,13 +1,17 @@
 # MOD-7 — Prévision locale (Machine Learning)
 
 **Capacités :** CAP-06, CAP-12 · **Incrément :** I4a (dataset + baseline),
-I4b (Ridge), I4c (GBM + service) · **ADR :** 0006, 0008
+I4b (Ridge), I4c (GBM + service) ; phase révisée P9 · **ADR :** 0006, 0008,
+0016, 0017
 
 ## But
 
 Prévoir la température et la pression à +1, +2 et +3 h, estimer un risque de
 pluie à 3 h, et **démontrer le gain — ou l'absence de gain —** par rapport à
-une méthode triviale, avec un protocole qui ne triche pas.
+une méthode triviale, avec un protocole qui ne triche pas. L'entraînement et
+l'inférence tournent sur le poste portable Linux local (ADR-0016) et ne
+requièrent pas Internet ; la prévision Open-Meteo utilisée comme feature est
+optionnelle et doit être omise proprement hors ligne.
 
 ## Principe : progression mesurée, pas escalade
 
@@ -47,9 +51,12 @@ l'inventaire actuel : les cibles/features basées sur `pressure_hpa` ou
 jusqu'à l'installation d'un baromètre. Ne pas combler ces trous avec
 Open-Meteo : cette source est une prévision régionale séparée. T/HR sont
 disponibles via DHT11 sous ses limites métrologiques. LDR brute/relative et
-MH-RD sont des signaux facultatifs ; un signal MH-RD ne constitue pas une
-observation de quantité de pluie. Chaque target/modèle est évalué seulement sur
-les observations non nulles avec provenance homogène (`real` ou `sim`).
+le module de pluie sont des signaux facultatifs ; un signal de plaque ne
+constitue pas une observation de quantité de pluie. Le MQ-135 n'expose qu'un
+`gas_adc_raw` brut éventuel, sans calibration : il n'est ni cible ni feature
+de prévision tant qu'aucune relation physique documentée n'existe. Chaque
+target/modèle est évalué seulement sur les observations non nulles avec
+provenance homogène (`real` ou `sim`).
 
 ## Trois problèmes distincts
 
@@ -81,7 +88,7 @@ masquer un mauvais classifieur de pluie.
 | Fenêtres | moyenne, écart-type, pente (régression linéaire) sur 30/60/180 min |
 | Physique | ΔP3h, ΔT1h, point de rosée, écart `T − Td`, `dP/dt` lissé |
 | Cyclique | `sin/cos` de l'heure locale |
-| Externe | prévision Open-Meteo au même instant, biais API↔local glissant (6 h) |
+| Externe | prévision Open-Meteo au même instant si disponible (optionnel Internet, omise proprement sinon), biais API↔local glissant (6 h) |
 
 `Td` par la formule de Magnus ; `T − Td` est la feature la plus interprétable
 pour la pluie (marge avant saturation). L'humidité relative seule est ambiguë :
@@ -112,7 +119,9 @@ d'entraînement et d'évaluation, empreinte du dataset, métriques par fold,
 `skill_score`, date d'entraînement.
 
 `model_versions` (SQL) reflète ces champs et désigne le modèle **actif** par
-(cible, horizon, `src`).
+(cible, horizon, `src`). Les artefacts et métadonnées restent locaux sur le
+poste portable ; aucun service cloud n'est requis pour l'entraînement ou
+l'inférence.
 
 ## Service d'inférence
 

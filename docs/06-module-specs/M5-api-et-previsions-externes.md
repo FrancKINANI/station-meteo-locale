@@ -1,7 +1,7 @@
 # MOD-5 — API REST et prévisions externes
 
-**Capacités :** CAP-04, CAP-05 · **Incrément :** I1 (API), I3 (externe) ·
-**ADR :** 0003, 0005, 0009, 0011, 0012, 0013
+**Capacités :** CAP-04, CAP-05 · **Incrément :** I1 (phase P7), I3 (externe
+optionnel Internet) · **ADR :** 0003, 0005, 0009, 0011, 0012, 0013, 0016
 
 ## But
 
@@ -15,7 +15,10 @@ l'interface web.
 Open-Meteo + stockage, endpoint de comparaison, scheduler (rafraîchissement
 30 min, rétention, entraînement nocturne), rate limiting, CORS en liste blanche,
 gestion d'erreurs normalisée, **service des fichiers statiques de `frontend/`**
-sur `/`.
+sur `/`. L'API et le dashboard tournent sur le poste portable Linux local ; le
+cœur (observations, santé, alertes, dashboard) fonctionne sans Internet. Le
+connecteur Open-Meteo est une intégration optionnelle dépendante d'Internet
+(ADR-0016) : son absence ou son échec ne dégrade pas les routes cœur.
 
 **Exclu** : écriture d'observations (une seule voie : MOD-3), authentification
 multi-utilisateurs, WebSocket (l'interface interroge toutes les 5 s), bundler
@@ -65,7 +68,8 @@ GET {OPEN_METEO_BASE}?latitude=..&longitude=..&hourly=temperature_2m,
 ```
 
 - Timeout 10 s, 2 tentatives avec backoff, aucune requête depuis une route
-  utilisateur (le scheduler s'en charge).
+  utilisateur (le scheduler s'en charge). Sans Internet, la tâche échoue
+  proprement et les routes cœur restent disponibles.
 - Échec ⇒ on conserve la dernière récupération et on expose son âge ; jamais de
   `500` en cascade, jamais de substitution inventée.
 - Chaque run est stocké avec `fetched_at` : la comparaison utilise le run le
@@ -125,8 +129,10 @@ Scénario: CORS en liste blanche
 ## Risques et questions ouvertes
 
 - Le scheduler intégré au processus API est simple mais meurt avec lui. En
-  déploiement `edge`, un `systemd timer` serait plus robuste : à basculer si le
-  temps le permet, sans changer les fonctions.
+  déploiement local continu sur le poste portable, un `systemd timer` serait
+  plus robuste : à basculer si le temps le permet, sans changer les fonctions.
+  Les tâches planifiées externes (Open-Meteo) doivent échouer proprement quand
+  Internet est absent.
 - L'interpolation horaire → minute est linéaire : suffisante pour T et P
   (variations lentes), trompeuse pour la pluie. La comparaison de pluie se fait
   donc par fenêtre, pas par instant.

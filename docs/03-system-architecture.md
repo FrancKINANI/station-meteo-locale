@@ -24,14 +24,16 @@ flowchart LR
     U["Observateur / décideur local"] -->|"consulte"| SYS["Station météo locale<br/>intelligente"]
     DEV["Mainteneur / évaluateur"] -->|"configure, rejoue, évalue"| SYS
     ENV["Environnement du site<br/>(air, lumière, pluie)"] -->|"grandeurs physiques"| SYS
-    WX["Open-Meteo<br/>(prévisions régionales)"] -->|"JSON horaire"| SYS
-    SYS -->|"alertes pluie"| TG["Telegram"]
+    WX["Open-Meteo<br/>(prévisions régionales,<br/>optionnel Internet)"] -->|"JSON horaire"| SYS
+    SYS -.->|"alertes pluie (optionnel Internet)"| TG["Telegram"]
     SYS -->|"mesures, prévisions, alertes"| U
 ```
 
 Frontières : le système possède l'acquisition, le transport, le stockage,
 l'analyse et la présentation. Il **ne possède pas** la prévision régionale
-(fournie) et **n'agit pas** sur le monde physique.
+(fournie) et **n'agit pas** sur le monde physique. Le cœur du système
+fonctionne sur le réseau local sans Internet ; Open-Meteo et Telegram sont des
+intégrations optionnelles (ADR-0016).
 
 ## 3.3 Niveau 2 — Conteneurs
 
@@ -46,7 +48,7 @@ flowchart TB
         WOK["Wokwi / simulateur<br/>MOD-2"]
     end
 
-    subgraph PLATFORM["Plateforme locale (Raspberry Pi 5)"]
+    subgraph PLATFORM["Plateforme locale (poste portable Linux — Omarchy / Arch)"]
         BRK["Broker Mosquitto<br/>auth + ACL"]
         ING["MOD-3 Worker d'ingestion<br/>MQTT → validation → DB"]
         DB[("MOD-4 SQLite<br/>observations, prévisions, alertes")]
@@ -55,21 +57,30 @@ flowchart TB
         ALR["MOD-8 Moteur d'alertes<br/>règles + état"]
     end
 
-    FW -->|"MQTT QoS1<br/>telemetry v1"| BRK
+    FW -->|"Wi-Fi local + MQTT QoS1<br/>telemetry v1"| BRK
     WOK -->|"MQTT QoS1 sim"| BRK
     BRK -->|"abonnement"| ING
     ING -->|"INSERT idempotent"| DB
     API -->|"SELECT / agrégats"| DB
-    API -->|"HTTPS"| WX["Open-Meteo"]
+    API -.->|"HTTPS optionnel"| WX["Open-Meteo"]
     ML -->|"features"| DB
     ML -->|"artefacts + scores"| DB
     ALR -->|"lit mesures + prévisions"| DB
-    ALR -->|"notifie"| TG["Telegram"]
+    ALR -.->|"notifie (optionnel)"| TG["Telegram"]
     FE -->|"HTTP/JSON<br/>même origine"| API
 ```
 
 Points d'architecture :
 
+- **Le poste portable Linux est le serveur local actif** (ADR-0016) : il
+  regroupe le broker, l'ingestion, SQLite, l'API, le frontend et les services
+  d'analyse/alertes/ML. Le Raspberry Pi 5 est une cible future optionnelle
+  différée, sans dépendance active. Le réseau local supporte deux scénarios :
+  ESP32 + poste sur le même routeur Wi-Fi, ou poste en hotspot avec l'ESP32
+  connecté dessus.
+- **Le cœur est hors ligne par défaut** : seule la chaîne locale est requise
+  pour acquérir, stocker, servir et afficher. Open-Meteo et Telegram sont des
+  intégrations optionnelles dépendantes d'Internet qui dégradent proprement.
 - **Le frontend ne parle qu'à l'API** : jamais à SQLite, jamais au broker. Un
   seul chemin de lecture, testable, versionné.
 - **L'API sert aussi les fichiers statiques du frontend** en mode nominal : une
@@ -323,19 +334,23 @@ Contrat de charge utile (extrait ; source de vérité :
     "pressure_hpa": null, "lux": null,
     "light_adc_raw": 1430, "light_relative": null,
     "rain_detected": null, "rain_plate_adc": 2170,
-    "rain_mm": null
+    "rain_mm": null, "gas_adc_raw": null
   },
   "quality": {"rssi_dbm": -62, "read_errors": 0, "sensor_status": "ok"}
 }
 ```
 
-Le champ de gaz n'est pas défini dans `measurements` tant que le modèle exact
-n'est pas identifié : aucune valeur, unité ni sémantique générique ne doit être
-inventée. `quality.sensor_health.gas` peut signaler
-`pending_identification`. Le contrat distingue les mesures physiques de la
+Le canal gaz est exposé uniquement par le champ optionnel **`gas_adc_raw`**
+(entier 0–4095, code ADC brut du module MQ-135 via le diviseur TP3 sur GPIO34,
+ADR-0017). Aucune concentration en ppm, aucun indice de qualité d'air et aucune
+unité ne sont définis : `gas_adc_raw` reste null/absent tant que l'identité
+physique, l'alimentation, la tension AO et le diviseur ne sont pas vérifiés.
+`quality.sensor_health.gas` peut signaler `pending_identification` ou
+`disabled` avant validation. Le contrat distingue les mesures physiques de la
 pression locale (absente aujourd'hui) des prévisions Open-Meteo, stockées dans
 un flux séparé ; `lux` exige une calibration photométrique, et
-`light_relative` une calibration locale documentée.
+`light_relative` une calibration locale documentée. Le module de pluie expose
+`rain_detected`/`rain_plate_adc` mais jamais de mm.
 
 **Identité d'un message** : `(station_id, boot_id, seq)`. Voir ADR-0014 pour la
 justification et la migration. `ts_utc` reste une donnée : deux mesures
@@ -366,6 +381,10 @@ bucket par IP), erreurs au format `{"error": {"code","message"}}`.
 
 ### 3.6.4 Modèle de données
 
+Schéma **cible** (le DDL implémenté par T-002 dans `services/common/schema.sql`
+reste la référence exécutable ; la colonne `gas_adc_raw` ajoutée au contrat par
+ADR-0017 y sera portée par la migration de T-008) :
+
 ```sql
 CREATE TABLE stations (
   id TEXT PRIMARY KEY, name TEXT, lat REAL, lon REAL,
@@ -386,6 +405,7 @@ CREATE TABLE observations (
   lux REAL,                            -- nullable ; lux calibrés uniquement
   light_adc_raw INTEGER, light_relative REAL,
   rain_mm REAL, rain_detected INTEGER, rain_plate_adc INTEGER,
+  gas_adc_raw INTEGER,                 -- nullable ; code ADC brut MQ-135 (ADR-0017), jamais une concentration
   rssi_dbm INTEGER, quality_flags TEXT, -- CSV: null_sensor, clock_skew…
   raw_json TEXT NOT NULL,
   UNIQUE (station_id, boot_id, seq)
@@ -456,42 +476,50 @@ lignes/jour) ; prévisions externes purgées à 30 jours ; événements à 90 jo
 
 La conception électronique proposée, le diagramme et les risques de brochage
 sont documentés dans [MOD-1](06-module-specs/M1-firmware-acquisition.md). Les
-broches ci-dessous sont une proposition à vérifier sur la carte exacte avant
-tout raccordement ; aucune connexion n'est déclarée validée.
+broches ci-dessous sont l'affectation de travail issue de TP3 (ADR-0017) ; elles
+restent à vérifier sur la carte exacte et au multimètre avant tout raccordement
+alimenté. Aucune connexion n'est déclarée validée.
 
-| Signal | Composant | GPIO candidat | Rôle / statut |
+| Signal | Composant | GPIO de travail | Rôle / statut |
 |---|---|---|---|
-| DATA | DHT11 | GPIO4 | Température + HR ; entrée/sortie numérique, pull-up vers 3,3 V si nécessaire ; non vérifié |
-| Point milieu | LDR + résistance fixe | GPIO34 / ADC1 | Code ADC brut puis indice relatif calibré ; pas des lux ; non vérifié |
-| AO | MH-RD comparateur | GPIO35 / ADC1 | Réponse analogique de la plaque en code brut ; tension à vérifier avant branchement |
-| DO | MH-RD comparateur | GPIO27 | Détection binaire au seuil réglable ; polarité à vérifier |
-| Gaz | modèle inconnu | aucun | connexion bloquée jusqu'à identification et validation électrique |
+| DATA | DHT11 | GPIO4 | Température + HR ; entrée/sortie numérique, pull-up vers 3,3 V si nécessaire ; variante/alimentation à vérifier |
+| Point milieu | LDR + résistance fixe | GPIO32 / ADC1 | Pont diviseur obligatoire ; code ADC brut puis indice relatif calibré ; pas des lux ; vérifier tension dans les limites ADC |
+| AO | MQ-135 (module gaz) | GPIO34 / ADC1 via diviseur de tension TP3 | Code ADC brut `gas_adc_raw` uniquement ; **diviseur TP3 obligatoire**, identité/alimentation/tension AO à vérifier ; jamais de concentration ni de 5 V direct |
+| DO | Module de pluie (MH-RD) | GPIO27 | Détection binaire au seuil réglable ; polarité eau/sèche à vérifier ; jamais des mm |
+| LED témoin | GPIO26 (table TP3) **ou** GPIO2 (`LED_PIN 2` exemple firmware) | conflit documenté | Ne pas choisir silencieusement ; trancher physiquement avant firmware |
+| Pression | aucun capteur | aucun | `pressure_hpa`/`pressure_msl_hpa` null/absents |
 
 Le schéma de principe, la formule du pont LDR, les composants complémentaires
-(résistance de pont, éventuel pull-up, adaptation de niveau, découplage) et les
-limites des capteurs sont dans MOD-1. Sur ESP32 classique, GPIO34–39 sont
-entrée seule et ADC1 évite les restrictions ADC2 en usage Wi-Fi ; confirmer
-la famille exacte de la carte avant de retenir le brochage. Aucun GPIO ESP32
-ne reçoit plus de 3,3 V. Alimenter les cartes capteurs au niveau validé et
-mesurer AO/DO sans les raccorder ; une sortie susceptible de dépasser 3,3 V
-nécessite un diviseur ou traducteur de niveau calculé et testé. Les signaux
-filaires des capteurs partagent GND avec l'ESP32. Le Pi 5 et l'ESP32 communiquent
-par Wi-Fi/MQTT : pas de lien de masse Pi↔ESP32 dans cette topologie.
+(résistance de pont, éventuel pull-up, diviseur TP3, découplage) et les limites
+des capteurs sont dans MOD-1. Sur ESP32 classique, GPIO34–39 sont entrée seule
+et ADC1 évite les restrictions ADC2 en usage Wi-Fi ; GPIO32 et GPIO34 sont sur
+ADC1 (confirmer la famille exacte de la carte avant de retenir le brochage).
+Aucun GPIO ESP32 ne reçoit plus de 3,3 V : les entrées ne sont pas tolérantes
+au 5 V. Alimenter les modules au niveau validé et mesurer AO/DO/DATA sans les
+raccorder ; l'AO du MQ-135 passe par le diviseur TP3 et toute sortie
+susceptible de dépasser 3,3 V nécessite une adaptation calculée et testée. Les
+signaux filaires des capteurs partagent GND avec l'ESP32. Le poste portable et
+l'ESP32 communiquent par Wi-Fi/MQTT : pas de lien de masse poste↔ESP32 dans
+cette topologie.
 
 **Répartition.** ESP32 : drivers indépendants, acquisition, validation,
 horodatage UTC, identité `(station_id, boot_id, seq)`, diagnostics, provenance,
-tampon NVS, reconnexion et MQTT. Raspberry Pi 5 : Mosquitto, worker
-d'ingestion, validation de contrat, SQLite, API FastAPI et frontend natif ;
-ultérieurement Open-Meteo, ML, alertes et exploitation. Le firmware ne calcule
-pas la pression MSL et ne décide pas des alertes.
+tampon NVS, reconnexion et MQTT. **Poste portable Linux (Omarchy / Arch)** :
+Mosquitto, worker d'ingestion, validation de contrat, SQLite, API FastAPI,
+frontend natif et services d'analytique, d'alertes et de ML (ADR-0016). Le
+Raspberry Pi 5 est différé optionnel. Le firmware ne calcule pas la pression
+MSL et ne décide pas des alertes.
 
 **Disponibilité actuelle.** DHT11 fournit T/HR avec résolution de 1 °C/1 %RH
 et précision typique de l'ordre de ±2 °C/±4 %RH selon fiche ; ses limites
-empêchent de revendiquer la cible O2 sans comparaison. Le MH-RD détecte l'eau
-sur sa plaque : AO décrit le signal analogique, DO un état selon seuil réglable.
-Ils ne mesurent jamais des mm. La LDR fournit une réponse relative dépendante
-du diviseur, du spectre et de la calibration. Aucun baromètre n'étant recensé,
-pression absolue et MSL restent nulles/absentes ; le gaz n'est pas mesuré.
+empêchent de revendiquer la cible O2 sans comparaison. Le module de pluie
+détecte l'eau sur sa plaque : DO est un état binaire selon seuil réglable
+(polarité à vérifier), AO éventuel un signal analogique d'état de plaque ; ils
+ne mesurent jamais des mm. La LDR fournit une réponse relative dépendante du
+diviseur, du spectre et de la calibration. Le MQ-135 fournit au mieux un code
+ADC brut (`gas_adc_raw`) après vérification électrique ; ce n'est ni une
+concentration ni une qualité d'air calibrée. Aucun baromètre n'étant recensé,
+pression absolue et MSL restent nulles/absentes.
 
 Choix conservés : 60 s d'échantillonnage nominal, lecture tolérante avec nulls,
 aucune veille profonde en v1. `rain_mm` reste réservé à un pluviomètre adapté
@@ -501,14 +529,29 @@ calibré. La précision et les plages détaillées sont dans MOD-1.
 
 | Mode | Usage | Origine du frontend | Composants actifs |
 |---|---|---|---|
-| `api` (nominal) | développement, démo | servie par FastAPI sur `/` | Mosquitto + ingestion + API + frontend |
+| `api` (nominal) | développement, démo sur poste local | servie par FastAPI sur `/` | Mosquitto + ingestion + API + frontend |
 | `frontend-dev` | travail isolé sur l'interface | `python -m http.server :8080` | Mosquitto + ingestion + API + serveur statique |
-| `edge` | station réelle ESP32, services sur Raspberry Pi 5 | servie par FastAPI sur `/` | Mosquitto + ingestion (systemd) + API + SQLite |
+| `local` | station réelle ESP32 + services sur poste portable Linux | servie par FastAPI sur `/` | Mosquitto + ingestion + API + SQLite sur le poste local |
 | `sim-only` | sans matériel | comme `api` | rejeu `sim` à la place du firmware |
 
 Aucune différence de code entre modes : uniquement `.env` et la commande de
 lancement. Le mode `frontend-dev` exige `CORS_ORIGINS=http://localhost:8080` ;
 c'est le seul cas où CORS est configuré.
+
+### 3.8.1 Réseau local et fonctionnement hors ligne (ADR-0016)
+
+| Scénario | Topologie | Vérification attendue |
+|---|---|---|
+| Routeur Wi-Fi partagé | ESP32 et poste portable connectés au même routeur local | L'ESP32 joint l'IP locale du poste sur le port MQTT authentifié |
+| Hotspot du poste | Le poste crée un point d'accès Wi-Fi ; l'ESP32 s'y connecte | Même chemin MQTT, sans routeur ni Internet ; IP du poste stable sur le hotspot |
+
+Le broker reste lié au réseau local avec authentification/ACL (ADR-0009), sans
+exposition publique ni redirection de port. L'API est liée à `127.0.0.1` par
+défaut en développement ; pour consulter le dashboard depuis un autre appareil
+du réseau local/hotspot, elle peut être liée explicitement à l'interface locale
+du poste avec pare-feu, jamais exposée à Internet. La chaîne cœur fonctionne
+sans Internet ; Open-Meteo et Telegram sont optionnels et ne bloquent ni
+l'acquisition, ni la persistance, ni l'affichage local.
 
 Pas de reverse proxy, pas de bundler, pas de CDN : chaque couche ajoutée doit
 avoir une raison écrite.
@@ -518,8 +561,11 @@ avoir une raison écrite.
 | Panne | Détection | Effet visible | Mitigation |
 |---|---|---|---|
 | Wi-Fi perdu | reconnexion, LED | aucune mesure pendant la coupure | tampon NVS 500 messages, rejeu au retour |
+| Hotspot/routeur local arrêté | échec de connexion ESP32 | collecte en tampon côté ESP32 | redémarrer le réseau local ; reprise automatique ; tampon NVS |
+| Poste local en veille/éteint | absence de broker/ingestion | station tamponne ; dashboard indisponible | configuration alimentation/veille, relance des services, tampon NVS |
 | Broker arrêté | `/health`, LWT | bandeau « station hors ligne » | `restart: unless-stopped`, reconnexion auto |
 | Base verrouillée | exception SQLAlchemy | ingestion ralentie | WAL + `busy_timeout=5000`, retry borné |
+| Internet absent | erreurs HTTP externes | comparaison externe figée/indisponible, notifications distantes désactivées | cœur local inchangé ; dernière prévision avec âge ; alerte persistée dans l'interface |
 | Open-Meteo indisponible / quota | HTTP ≠ 200, timeout | comparaison figée | cache 30 min, âge affiché, retry exponentiel |
 | Horloge ESP32 fausse | écart `ts_utc`/`received_at` | axe temporel suspect | NTP boot + horaire, flag `clock_skew`, identité insensible à l'horloge |
 | Capteur débranché | `null` + `read_errors` | trou dans une courbe | message partiel, événement `sensor_fault` |
@@ -565,3 +611,5 @@ Postgres/Timescale est prévu par ADR-0002 et ne change pas le schéma logique.
 | Frontend HTML/CSS/JS natif, sans framework | ADR-0013 |
 | Identité de message `(station_id, boot_id, seq)` | ADR-0014 |
 | Inventaire réel, limites de mesure et évolutions compatibles telemetry-v1 | ADR-0015 |
+| Poste portable Linux comme serveur local, deux scénarios réseau, cœur hors ligne, Pi 5 différé | ADR-0016 |
+| Brochage ESP32 retenu, MQ-135 brut via diviseur TP3, conflit LED à vérifier | ADR-0017 |

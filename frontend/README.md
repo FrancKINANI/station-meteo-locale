@@ -16,6 +16,13 @@ sans framework, sans étape de build, sans dépendance CDN.
    interpolée silencieusement.
 5. La provenance `sim` / `real` est toujours visible et ne peut pas être
    masquée sur la vue temps réel (ADR-0008).
+6. Le dashboard est servi localement par FastAPI, sans ressource CDN ni
+   dépendance Internet pour le cœur ; les vues Open-Meteo/Telegram optionnelles
+   affichent leur indisponibilité ou la dernière donnée connue avec son âge
+   (ADR-0016).
+7. Un `gas_adc_raw` éventuel n'est affiché que comme code ADC brut non calibré,
+   jamais en ppm/concentration ; `rain_plate_adc`/`rain_detected` ne sont jamais
+   affichés en mm.
 
 ## Structure cible
 

@@ -1,6 +1,8 @@
 # ADR-0002 — SQLite en v1, schéma portable vers Postgres/Timescale
 
 **Statut :** Accepté · **Date :** 2026-12-10 · **Drivers :** QA-4, QA-6
+(cible de déploiement précisée par ADR-0016 : poste portable local, Pi 5
+différé)
 
 ## Contexte
 

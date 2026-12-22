@@ -1,32 +1,42 @@
 # MOD-1 — Firmware acquisition & publication
 
-**Capacités :** CAP-01, CAP-02, CAP-10 · **Incrément :** I2 · **ADR :** 0001,
-0007, 0008, 0009, 0011, 0012, 0015
+**Capacités :** CAP-01, CAP-02, CAP-10 · **Incrément :** I2 (phase P2 de
+l'ordre révisé) · **ADR :** 0001, 0007, 0008, 0009, 0011, 0012, 0015, 0016,
+0017
 
 ## But et responsabilités
 
 Le firmware tourne exclusivement sur l'ESP32. Il lit les capteurs réellement
 identifiés, valide et horodate les mesures, donne une identité stable à chaque
 message, publie MQTT QoS 1 et tamponne les messages pendant une coupure réseau.
-Le Raspberry Pi 5 héberge Mosquitto, l'ingestion, SQLite, l'API FastAPI et le
-frontend HTML/CSS/JavaScript natif, ainsi que les futurs services Open-Meteo,
-ML et alertes. Le Pi ne remplace pas l'ESP32 comme contrôleur de capteurs.
+Le **poste portable Linux (Omarchy / Arch)** héberge Mosquitto, l'ingestion,
+SQLite, l'API FastAPI et le frontend HTML/CSS/JavaScript natif, ainsi que les
+futurs services Open-Meteo, ML et alertes (ADR-0016). Le Raspberry Pi 5 est une
+cible future optionnelle différée ; il n'est pas requis par l'implémentation
+actuelle. Le poste local ne remplace pas l'ESP32 comme contrôleur de capteurs.
+
+Le réseau local peut être un routeur Wi-Fi partagé (ESP32 + poste sur le même
+routeur) ou un hotspot créé par le poste avec l'ESP32 connecté dessus. Le cœur
+de la chaîne fonctionne sans Internet ; seules les intégrations Open-Meteo et
+Telegram en dépendent.
 
 ## Inventaire et disponibilité des grandeurs
 
-Matériel constaté : ESP32 (variante/carte exacte à confirmer), Raspberry Pi 5,
-breadboard, DHT11, module de pluie MH-RD avec plaque et comparateur AO/DO, LDR,
-capteur de gaz dont la référence exacte est inconnue. Aucun BMP280 ou autre
-capteur de pression n'est identifié.
+Matériel actuel : ESP32 (variante/carte exacte à confirmer), poste portable
+Linux comme serveur local, breadboard et fils, DHT11, module de gaz **MQ-135**
+(identifié dans la documentation TP3 ; référence physique, alimentation et
+sortie AO à vérifier), module de pluie avec plaque et comparateur DO (famille
+MH-RD ; AO éventuel à confirmer), LDR. Aucun BMP280 ou autre capteur de
+pression n'est identifié.
 
 | Grandeur/signal | Matériel actuel | Contrat et sémantique |
 |---|---|---|
-| Température | DHT11 | `temperature_c`; résolution 1 °C, précision publiée typique ±2 °C, plage nominale 0–50 °C ; mesure d'ambiance non abritée = biais possible |
-| Humidité relative | DHT11 | `humidity_pct`; résolution 1 %RH, précision publiée typique ±4 %RH à 25 °C (jusqu'à ±5 %RH selon la fiche consultée) ; plage nominale 20–90 %RH, dépendante de la température |
+| Température | DHT11 sur GPIO4 | `temperature_c`; résolution 1 °C, précision publiée typique ±2 °C, plage nominale 0–50 °C ; mesure d'ambiance non abritée = biais possible |
+| Humidité relative | DHT11 sur GPIO4 | `humidity_pct`; résolution 1 %RH, précision publiée typique ±4 %RH à 25 °C (jusqu'à ±5 %RH selon la fiche consultée) ; plage nominale 20–90 %RH, dépendante de la température |
 | Pression atmosphérique | Aucun capteur identifié | `pressure_hpa: null` ou absent ; ne pas dériver une observation depuis Open-Meteo. `pressure_msl_hpa` ne sera pas calculée sans mesure absolue et altitude fiable |
-| Lumière | LDR + pont diviseur | `light_adc_raw` (code ADC sans unité) et éventuellement `light_relative` après procédure de calibration locale ; `lux: null`/absent jusqu'à calibration photométrique |
-| Eau sur la plaque | MH-RD, DO et AO | `rain_detected` est la présence d'eau selon seuil réglable ; `rain_plate_adc` est le code brut AO ; ni l'un ni l'autre n'est une quantité de pluie. `rain_mm` absent/null |
-| Gaz | Référence inconnue | aucune mesure publiée/interprétée. Le canal est `pending_identification`; connexion électrique interdite avant vérifications ci-dessous |
+| Lumière | LDR + résistance fixe en pont diviseur sur GPIO32 | `light_adc_raw` (code ADC sans unité) et éventuellement `light_relative` après procédure de calibration locale ; `lux: null`/absent jusqu'à calibration photométrique |
+| Eau sur plaque | Module de pluie, DO sur GPIO27 ; AO éventuel si vérifié | `rain_detected` est la présence d'eau selon seuil réglable après vérification de polarité ; `rain_plate_adc` est le code brut AO s'il est câblé et validé ; ni l'un ni l'autre n'est une quantité de pluie. `rain_mm` absent/null |
+| Gaz | Module MQ-135, AO sur GPIO34 via diviseur TP3 | seul `gas_adc_raw` (code ADC brut 0–4095, sans unité) est défini ; aucune concentration, ppm ou interprétation. Publication possible seulement après vérification identité/alimentation/tension AO/diviseur. `sensor_health.gas` reste `pending_identification`/`disabled` avant vérification |
 
 Les performances DHT11 ci-dessus décrivent les composants selon fiches
 techniques consultées, pas un exemplaire mesuré. La résolution numérique ne
@@ -41,12 +51,12 @@ Le code doit être organisé avant d'écrire les drivers :
 
 ```text
 firmware/src/
-  config/pins.h             affectation proposée et options ENABLE_*
+  config/pins.h             affectation de travail (GPIO4/27/32/34 ; LED à trancher) et options ENABLE_*
   config/settings.h         intervalle, station_id, SIM_MODE
   drivers/dht11.*           température/humidité, contrôle cadence et checksum
-  drivers/mh_rd.*           DO binaire + AO brut, polarité documentée après vérification
-  drivers/ldr.*             ADC brut, normalisation relative calibrée
-  drivers/gas.*             absent tant que le modèle et les interfaces ne sont pas identifiés
+  drivers/rain.*            DO binaire (polarité documentée après vérification) + AO brut éventuel
+  drivers/ldr.*             ADC brut sur GPIO32, normalisation relative calibrée
+  drivers/mq135.*           ADC brut sur GPIO34 via diviseur TP3, aucun calcul de concentration
   acquisition.*             collecte indépendante par capteur
   validation.*              plausibilité, valeurs nulles, compteurs d'erreur
   aggregation.*             construction d'un instantané, pas de fausse moyenne
@@ -68,38 +78,39 @@ lectures physiques (même partielles) ; tout générateur/Wokwi porte `src=sim`.
 
 | Sens | Élément | Détail |
 |---|---|---|
-| Entrée | Capteurs | DHT11, LDR, MH-RD après contrôle électrique ; gaz désactivé/en attente |
+| Entrée | Capteurs | DHT11 (GPIO4), LDR (GPIO32), module de pluie (DO GPIO27), MQ-135 (AO GPIO34 via diviseur TP3) après contrôle électrique ; LED à trancher |
 | Entrée | Configuration compilée | Wi-Fi/MQTT via fichiers locaux ignorés par Git, `STATION_ID`, `SAMPLE_INTERVAL_S`, `SIM_MODE`, activation par capteur |
 | Sortie | `meteo/{station_id}/measurements` | QoS 1, schéma `telemetry-v1`, identité `(station_id, boot_id, seq)` |
 | Sortie | `meteo/{station_id}/status` | statut retenu, en ligne/hors ligne, `boot_id`, compteurs de perte |
 | Entrée | `meteo/{station_id}/cmd` | paramètres limités et validés ; pas de commande d'actionneur |
 | Sortie | Série | logs structurés sans secrets |
 
-La cible matérielle du Pi est Raspberry Pi 5. Le Pi et l'ESP32 partagent le
-raccordement à la masse uniquement lorsqu'un signal filaire les relie ; dans la
-configuration proposée ici, les capteurs sont sur l'ESP32 et la communication
-Pi↔ESP32 est Wi-Fi/MQTT, donc aucune masse électrique Pi↔ESP32 n'est requise.
+La cible locale est le poste portable Linux. Le poste et l'ESP32 communiquent
+uniquement par Wi-Fi/MQTT ; aucun GPIO du poste n'est utilisé par cette
+architecture et aucune masse électrique poste↔ESP32 n'est requise. Le poste
+peut être connecté au même routeur Wi-Fi que l'ESP32 ou servir de hotspot.
 
-## Broches proposées — à vérifier avant raccordement
+## Broches retenues — vérification électrique obligatoire avant raccordement
 
 Hypothèse de travail : carte ESP32 classique fondée sur ESP32-WROOM-32. La
 référence de carte n'étant pas confirmée, les noms GPIO et fonctions doivent
-être comparés à sa sérigraphie et sa fiche avant câblage.
+être comparés à sa sérigraphie et sa fiche avant câblage. L'affectation
+ci-dessous est celle de la documentation TP3 ; elle reste une affectation de
+travail tant que les mesures électriques ne sont pas consignées.
 
-| Signal | Broche candidate | Justification | Statut |
+| Signal | Broche | Justification | Statut |
 |---|---|---|---|
-| DHT11 DATA | GPIO4 | entrée/sortie numérique disponible sur ESP32 classique ; séparée des ADC | proposition, non vérifiée |
-| LDR point milieu du pont | GPIO34 / ADC1_CH6 | entrée seule adaptée à l'analogique ; ADC1 utilisable avec Wi-Fi | proposition, non vérifiée |
-| MH-RD AO | GPIO35 / ADC1_CH7 | entrée seule adaptée à l'analogique ; ADC1 utilisable avec Wi-Fi | proposition, non vérifiée |
-| MH-RD DO | GPIO27 | entrée numérique candidate ; éviter GPIO de strapping et utiliser niveau logique sûr | proposition, non vérifiée |
-| Gaz | aucune | modèle, alimentation et sorties non connus | en attente d'identification |
+| DHT11 DATA | GPIO4 | entrée/sortie numérique disponible sur ESP32 classique ; séparée des ADC | affectation de travail, non vérifiée électriquement |
+| LDR point milieu du pont | GPIO32 / ADC1 (ADC1_CH4 sur ESP32 classique) | entrée analogique ; ADC1 utilisable avec Wi-Fi ; pont diviseur à résistance fixe obligatoire | affectation de travail, non vérifiée électriquement |
+| MQ-135 AO | GPIO34 / ADC1 (ADC1_CH6 sur ESP32 classique) via diviseur de tension TP3 | entrée analogique ; ADC1 utilisable avec Wi-Fi ; le diviseur TP3 est obligatoire pour ramener AO dans la limite 3,3 V | affectation de travail, diviseur et tension AO à vérifier |
+| Module de pluie DO | GPIO27 | entrée numérique ; vérifier polarité eau/sèche et niveau logique | affectation de travail, non vérifiée électriquement |
+| LED témoin | **conflit : GPIO26 (table TP3) ou GPIO2 (`LED_PIN 2` dans l'exemple firmware)** | les deux valeurs sont documentées ; ne pas choisir silencieusement | à trancher physiquement |
 
-GPIO34–39 sont entrée seule et sans pull-up/pull-down interne sur ESP32
-classique. ADC2 est à éviter pour les conversions pendant l'usage Wi-Fi ; les
-deux signaux analogiques sont donc proposés sur ADC1. Les caractéristiques ADC
-et l'affectation doivent être revérifiées si la carte est une autre famille
-(ESP32-S2/S3/C3, etc.). Le choix de GPIO4/27 reste une proposition de brochage,
-pas une validation électrique. Référence : [datasheet ESP32](https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf).
+GPIO34 est entrée seule et sans pull-up/pull-down interne sur ESP32 classique.
+ADC2 est à éviter pour les conversions pendant l'usage Wi-Fi ; les signaux
+analogiques sont donc sur ADC1 (GPIO32, GPIO34). Les caractéristiques ADC et
+l'affectation doivent être revérifiées si la carte est une autre famille
+(ESP32-S2/S3/C3, etc.). Référence : [datasheet ESP32](https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf).
 
 ## Schéma électronique de principe
 
@@ -107,66 +118,81 @@ pas une validation électrique. Référence : [datasheet ESP32](https://www.espr
 flowchart LR
   subgraph ESP[ESP32 — firmware et acquisition]
     G4[GPIO4 DATA] --- DHT[DHT11]
-    A34[GPIO34 ADC1] --- MID[Point milieu LDR]
-    A35[GPIO35 ADC1] --- AO[AO MH-RD]
-    G27[GPIO27 entrée] --- DO[DO MH-RD]
+    A32[GPIO32 ADC1] --- MID[Point milieu LDR]
+    A34[GPIO34 ADC1] --- DIV[Diviseur de tension TP3]
+    DIV --- MQ[AO MQ-135]
+    G27[GPIO27 entrée] --- DO[DO module pluie]
+    G26[LED GPIO26 ou GPIO2 — conflit à vérifier] -.-> LED[LED témoin]
     V3[3V3 régulée] --- PULL[Pull-up DATA si nécessaire]
     V3 --- LDR[LDR]
     LDR --- MID
-    MID --- R[Résistance vers GND]
+    MID --- R[Résistance fixe vers GND]
     GND((GND commun capteurs)) --- DHT
-    GND --- MH[Comparateur MH-RD]
+    GND --- MH[Comparateur module pluie]
+    GND --- MQG[Module gaz MQ-135]
     GND --- ESPG[ESP32]
     V3 --- DHT
     V3 --- MH
-    PL[Plaque MH-RD] --- MH
+    V3 --- MQG
+    PL[Plaque module pluie] --- MH
   end
-  ESP <-->|Wi-Fi / MQTT QoS 1| PI[Raspberry Pi 5 : Mosquitto, ingestion, SQLite, FastAPI, frontend natif]
-  GAS[Capteur gaz : référence inconnue] -. pas de connexion .-> ESP
+  ESP <-->|Wi-Fi / MQTT QoS 1| LAP[Poste portable Linux : Mosquitto, ingestion, SQLite, FastAPI, frontend natif]
+  LAP -.->|Internet optionnel| EXT[Open-Meteo / Telegram]
 ```
 
 Ce diagramme montre une architecture proposée, pas un câblage validé. Les
-connexions VCC 3,3 V du DHT11 et MH-RD sont à confirmer sur les modules exacts.
+connexions d'alimentation du DHT11, du module de pluie et du MQ-135 sont à
+confirmer sur les modules exacts ; le MQ-135 peut nécessiter une alimentation
+propre (souvent 5 V selon la carte) et le diviseur TP3 doit être mesuré avant
+GPIO34. La LED reste un conflit documenté GPIO26/GPIO2.
 
-## Raccordement proposé et protections
+## Raccordement envisagé et protections
 
 | Élément | Broche/module | Raccordement envisagé | Protection/contrôle préalable | Validation |
 |---|---|---|---|---|
 | DHT11 | VCC, GND, DATA | VCC 3,3 V si la variante le permet ; DATA GPIO4 ; pull-up DATA vers 3,3 V (4,7–10 kΩ) si absent du module | vérifier variante 3/4 broches, pull-up déjà monté et niveau haut DATA ; jamais pull-up vers 5 V | non vérifié |
-| LDR | deux pattes | 3,3 V → LDR → point milieu GPIO34 → résistance fixe proposée 10 kΩ → GND | résistance fixe définit courant/plage ; résistance et topologie à ajuster par mesure ; masse commune | non vérifié |
-| MH-RD plaque/comparateur | VCC, GND, AO, DO | plaque reliée au comparateur ; AO→GPIO35 ; DO→GPIO27 ; alimentation 3,3 V envisagée seulement si module fonctionne correctement ainsi | identifier marquage et circuit ; mesurer AO/DO max à l'alimentation choisie ; si sortie >3,3 V, ne pas connecter directement : diviseur/calcul ou level shifter puis vérification au multimètre | non vérifié |
-| Capteur de gaz | modèle non lu | aucun fil vers ESP32 tant que l'identification est absente | voir liste obligatoire ci-dessous | bloqué |
-| ESP32 | 3V3, GND, GPIO | alimentation par USB de la carte pour prototype ; capteurs alimentés selon courant disponible | ne jamais injecter 5 V sur GPIO/ADC ; vérifier capacité du régulateur et courant de démarrage Wi-Fi | dépend de la carte |
-| Raspberry Pi 5 | USB-C et réseau | alimentation officielle/adaptée ; services locaux, lien ESP32 en Wi-Fi | alimentation Pi séparée ; aucun GPIO Pi nécessaire à cette architecture | plateforme retenue |
+| LDR | deux pattes + résistance fixe | 3,3 V → LDR → point milieu GPIO32 → résistance fixe (valeur à déterminer, 10 kΩ comme point de départ) → GND | résistance fixe définit courant/plage ; vérifier que la tension GPIO32 reste dans les limites ADC ; masse commune | non vérifié |
+| Module de pluie (plaque + comparateur) | VCC, GND, DO, AO éventuel | plaque reliée au comparateur ; DO → GPIO27 ; AO éventuel seulement si identifié et ramené dans les limites 3,3 V | identifier marquage et circuit ; mesurer niveau DO et polarité à sec/humide ; vérifier tension AO max ; si sortie >3,3 V, diviseur/adaptation calculé et vérifié | non vérifié |
+| Module gaz MQ-135 | VCC, GND, AO | AO → **diviseur de tension TP3** → GPIO34 ; alimentation selon la fiche exacte du module | vérifier référence/marquage du module, tension et courant d'alimentation, préchauffage, sortie AO min/max, valeurs du diviseur TP3 ; mesurer AO au multimètre avant raccordement ; ne jamais relier AO directement au GPIO | non vérifié |
+| LED témoin | anode/cathode + résistance | GPIO26 **ou** GPIO2 selon vérification ; résistance de limitation adaptée | résoudre la contradiction table TP3 (`GPIO26`) vs exemple firmware (`LED_PIN 2` / `GPIO2`) ; vérifier LED intégrée ou externe | conflit à trancher |
+| ESP32 | 3V3, GND, GPIO | alimentation par USB de la carte pour prototype ; capteurs alimentés selon courant disponible | ne jamais injecter 5 V sur GPIO/ADC ; vérifier capacité du régulateur et courant de démarrage Wi-Fi ; ADC1 pour signaux analogiques | dépend de la carte |
+| Poste portable Linux | Wi-Fi/Ethernet, services locaux | serveur local Mosquitto + ingestion + SQLite + FastAPI + frontend ; lien ESP32 en Wi-Fi (routeur partagé ou hotspot du poste) | alimentation secteur ; pare-feu local ; aucun GPIO du poste nécessaire ; aucun port exposé à Internet | plateforme active |
 
 **Protection 3,3 V impérative.** Toutes les entrées ESP32 doivent rester dans
-les limites électriques de la puce. Ne pas se fier au nom « TTL », aux LED du
-module, ni à une mention commerciale 3,3–5 V : les variantes MH-RD diffèrent.
-Avant branchement, alimenter le module sans ESP32 et mesurer AO et DO dans
-tous les états ; tout niveau qui peut dépasser 3,3 V exige une adaptation de
-niveau conçue pour l'impédance d'entrée et la plage analogique, puis vérifiée.
-Une résistance série seule ne garantit pas une limitation de tension. Vérifier
+les limites électriques de la puce : **3,3 V maximum, non tolérantes au 5 V**.
+Ne pas se fier au nom « TTL », aux LED du module, ni à une mention commerciale
+3,3–5 V : les variantes de modules diffèrent. Avant branchement, alimenter
+chaque module sans ESP32 et mesurer ses sorties (DATA, AO, DO, point milieu
+LDR) dans tous les états. Le MQ-135 doit passer par le diviseur TP3 ; tout
+niveau qui peut dépasser 3,3 V exige une adaptation de niveau conçue pour
+l'impédance d'entrée et la plage analogique, puis vérifiée au multimètre. Une
+résistance série seule ne garantit pas une limitation de tension. Vérifier
 également l'absence de tension négative et les transitoires.
 
-**Masse et alimentation.** ESP32, DHT11, LDR et comparateur MH-RD doivent avoir
-une référence GND commune pour les signaux filaires. Ne pas relier une sortie
-alimentée séparément à une entrée ESP32 sans masse de référence et contrôle de
-niveau. Éviter d'alimenter la plaque ou le Pi depuis une broche GPIO. Breadboard
-et fils longs augmentent le bruit et les faux contacts ; les mesures analogiques
-peuvent nécessiter fils courts, découplage local (100 nF près du module, selon
-module) et moyenne/filtrage numérique documentés.
+**Masse et alimentation.** ESP32, DHT11, LDR, module de pluie et module gaz
+MQ-135 doivent avoir une référence GND commune pour les signaux filaires. Ne
+pas relier une sortie alimentée séparément à une entrée ESP32 sans masse de
+référence et contrôle de niveau. Éviter d'alimenter un module depuis une
+broche GPIO. Breadboard et fils longs augmentent le bruit et les faux
+contacts ; les mesures analogiques peuvent nécessiter fils courts, découplage
+local (100 nF près du module, selon module) et moyenne/filtrage numérique
+documentés.
 
-### Vérifications obligatoires du capteur de gaz
+### Vérifications obligatoires du module MQ-135
 
-Avant de le connecter ou d'ajouter un driver, relever une photo lisible,
-référence imprimée, fabricant, datasheet, nombre de broches, tension et courant
-d'alimentation, temps de préchauffage, type de sortie (résistive, AO, DO,
-UART/I²C), tension maximale au repos et en condition haute, polarité, masse,
-plage de mesure, gaz cibles, unité, courbe de sensibilité et besoin de
-résistance de charge/calibration. Vérifier si le module contient un chauffage
-et sa consommation. Comparer toutes les tensions aux limites ESP32 et concevoir
-une adaptation protégée avant raccordement. Tant que ces points manquent : pas
-de connexion, pas de champ de concentration, pas d'unité ni d'interprétation.
+Avant de le connecter ou d'activer `drivers/mq135.*`, relever une photo
+lisible, la référence imprimée, le fabricant, la datasheet, le nombre de
+broches, la tension et le courant d'alimentation, le temps de préchauffage, le
+type de sortie (AO, DO, autre), la tension maximale au repos et en condition
+haute, la polarité, la masse, la plage de mesure, les gaz cibles, l'unité
+éventuelle, la courbe de sensibilité et le besoin de résistance de
+charge/calibration. Vérifier si le module contient un chauffage et sa
+consommation. Vérifier le schéma et les valeurs réelles du **diviseur de
+tension TP3** entre AO et GPIO34, et mesurer la tension à GPIO34 dans tous les
+états d'alimentation pour confirmer qu'elle reste dans les limites 3,3 V/ADC.
+Tant que ces points manquent : pas de connexion, pas de publication de gaz,
+pas de concentration ni d'unité. Après vérification, seul `gas_adc_raw` (code
+ADC brut) peut être publié.
 
 ## Limites physiques et métrologiques
 
@@ -178,32 +204,35 @@ de connexion, pas de champ de concentration, pas d'unité ni d'interprétation.
 - **LDR** : résistance non linéaire, dépendante du spectre, température,
   géométrie et exemplaire. Le pont produit une tension dépendant de la
   résistance de référence ; aucun lux ne se déduit universellement de l'ADC.
-- **MH-RD** : la plaque conductrice détecte humidité/eau de surface, salissure,
-  rosée et corrosion ; le comparateur DO donne un état selon seuil réglé, avec
-  rebonds possibles. AO varie avec l'état électrique de la plaque mais ne
-  mesure ni hauteur ni intensité de précipitation en mm.
-- **Gaz inconnu** : performances et dangers électriques non évaluables avant
-  identification. Aucune mesure de gaz n'est disponible dans la version
-  actuelle.
+- **Module de pluie** : la plaque conductrice détecte humidité/eau de surface,
+  salissure, rosée et corrosion ; le comparateur DO donne un état selon seuil
+  réglé, avec rebonds possibles et polarité à vérifier. AO éventuel varie avec
+  l'état électrique de la plaque mais ne mesure ni hauteur ni intensité de
+  précipitation en mm.
+- **MQ-135** : réponse brute dépendante de l'alimentation, du préchauffage, de
+  la température/humidité, de l'âge du capteur et du montage ; sans calibration
+  et courbe de référence, `gas_adc_raw` n'est ni une concentration (ppm) ni un
+  indice de qualité d'air. Ne pas en déduire de seuil d'alerte.
 - **Pression** : indisponible sans baromètre adapté ; pression API externe n'est
   pas une observation locale et ne remplit pas `pressure_hpa`.
 
 ## LDR : formule et calibration
 
-Pour le pont proposé (3,3 V → LDR → `Vout` → `Rfixe` → GND) :
+Pour le pont envisagé (3,3 V → LDR → `Vout` → `Rfixe` → GND) :
 
 ```text
 Vout = 3.3 × Rfixe / (R_LDR + Rfixe)
 R_LDR = Rfixe × (3.3 / Vout − 1)
 ```
 
-Le code ADC ne donne `Vout` qu'après caractérisation de l'ADC et de son
-atténuation ; la valeur ADC brute reste la donnée la plus traçable. Cette
-orientation produit un ADC croissant lorsque l'éclairement fait baisser la
-résistance LDR ; un câblage inversé inverse le sens. Documenter la résistance
-mesurée, le modèle d'ESP32, configuration ADC, valeurs sombre/éclairée,
-géométrie et date. Un `light_relative` peut être calculé entre références
-locales sombre `ADC_dark` et éclairée `ADC_bright` :
+Le point milieu est raccordé à **GPIO32** (ADC1) après vérification que la
+tension reste dans les limites ADC/3,3 V. Le code ADC ne donne `Vout` qu'après
+caractérisation de l'ADC et de son atténuation ; la valeur ADC brute reste la
+donnée la plus traçable. Cette orientation produit un ADC croissant lorsque
+l'éclairement fait baisser la résistance LDR ; un câblage inversé inverse le
+sens. Documenter la résistance mesurée, le modèle d'ESP32, configuration ADC,
+valeurs sombre/éclairée, géométrie et date. Un `light_relative` peut être
+calculé entre références locales sombre `ADC_dark` et éclairée `ADC_bright` :
 
 ```text
 light_relative = clamp((ADC − ADC_dark) / (ADC_bright − ADC_dark), 0, 1)
@@ -215,14 +244,18 @@ avec référence photométrique n'a pas été faite et documentée.
 
 ## Acquisition, horodatage et publication
 
-1. Au boot, charger la configuration, tirer `boot_id`, connecter Wi-Fi, tenter
-   NTP et établir MQTT/LWT.
+1. Au boot, charger la configuration, tirer `boot_id`, connecter Wi-Fi (routeur
+   partagé ou hotspot du poste), tenter NTP et établir MQTT/LWT. Le broker
+   local est sur le poste portable ; Internet n'est pas requis pour publier.
 2. À chaque cycle (60 s par défaut), lire chaque driver une fois ; valider
    bornes/plausibilité, remplir `sensor_health` et incrémenter les erreurs.
 3. Publier les valeurs non disponibles comme `null` ou les omettre selon le
    contrat ; ne jamais substituer 0, Open-Meteo, ni une simulation en mode réel.
-4. `pressure_hpa`, `rain_mm`, `lux` et toute valeur gaz restent null/absents
-   tant qu'un équipement et une méthode de mesure adaptés ne les fournissent.
+4. `pressure_hpa`, `rain_mm`, `lux` restent null/absents tant qu'un équipement
+   et une méthode de mesure adaptés ne les fournissent. `gas_adc_raw` reste
+   null/absent tant que le module MQ-135, son alimentation et le diviseur TP3
+   ne sont pas vérifiés ; sa valeur est un code ADC brut, jamais une
+   concentration.
 5. Sur erreur capteur, publier le reste avec `sensor_status=partial` ; si tous
    les capteurs actifs échouent, `error`.
 6. En perte réseau, tampon NVS borné de messages complets, vidage ordonné au
@@ -236,10 +269,16 @@ avec référence photométrique n'a pas été faite et documentée.
 ## Critères d'acceptation
 
 - Messages sim valident le JSON Schema v1 et gardent leur `src=sim`.
-- En réel, DHT11/MH-RD/LDR sont diagnostiqués indépendamment et tout canal en
-  attente demeure null/absent ; le contrat ne contient ni pression inventée,
-  ni pluie en mm, ni lux issus d'une conversion arbitraire.
-- AO/DO et DATA n'atteignent le GPIO qu'après revue de leur niveau électrique.
+- En réel, DHT11, module de pluie, LDR et MQ-135 sont diagnostiqués
+  indépendamment et tout canal en attente demeure null/absent ; le contrat ne
+  contient ni pression inventée, ni pluie en mm, ni lux issus d'une conversion
+  arbitraire, ni concentration/ppm de gaz.
+- La LED reste documentée avec le conflit GPIO26/GPIO2 jusqu'à vérification
+  physique ; aucun choix silencieux n'est introduit dans le firmware.
+- `gas_adc_raw` n'est publié qu'après vérification identité/alimentation/
+  diviseur TP3 et reste un entier brut 0–4095 sans interprétation.
+- DATA, DO, AO, point milieu LDR et LED n'atteignent le GPIO qu'après revue de
+  leur niveau électrique ; AO MQ-135 passe obligatoirement par le diviseur TP3.
 - Une coupure Wi-Fi de 5 min est suivie de la reprise et de la déduplication
   par `(station_id, boot_id, seq)`.
 - Test manuel de câblage, protections et limites documenté avant qu'un statut

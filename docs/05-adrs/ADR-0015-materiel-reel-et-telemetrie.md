@@ -1,6 +1,15 @@
 # ADR-0015 — Conception matérielle disponible et évolution additive de telemetry-v1
 
-**Statut :** Accepté · **Date :** 2026-12-17 · **Drivers :** QA-1, QA-5, QA-7
+**Statut :** Accepté (complété par ADR-0016 pour le poste local et ADR-0017 pour le brochage et le gaz brut) · **Date :** 2026-12-17 · **Drivers :** QA-1, QA-5, QA-7
+
+> **Complément 2026-12-21 (sans réécrire la décision historique) :** ADR-0016
+> remplace le Raspberry Pi 5 par le poste portable Linux comme plateforme
+> locale active (Pi 5 différé optionnel) et fixe les scénarios réseau/cœur hors
+> ligne. ADR-0017 précise le brochage de travail (GPIO4/27/32/34), le diviseur
+> TP3 du MQ-135, le conflit LED GPIO26/GPIO2 et ajoute le champ optionnel brut
+> `gas_adc_raw`. Les phrases ci-dessous décrivent l'état retenu au 2026-12-17 ;
+> pour le gaz, elles sont complétées par ADR-0017 (code ADC brut seulement,
+> aucune concentration).
 
 ## Contexte
 

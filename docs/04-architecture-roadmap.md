@@ -43,10 +43,34 @@ Une fonctionnalité « spécifiée » n'est pas une fonctionnalité « disponibl
 Chaque incrément est décrit par : objectif, dépendances, tâches, porte de
 validation, démonstration attendue.
 
+> **Ordre d'exécution révisé (2026-12-21, ADR-0016/0017).** La séquence
+> opérationnelle de référence est désormais matérielle-first :
+>
+> | Phase | Étape | Tâches | Porte de sortie |
+> |---|---|---|---|
+> | P0 | Vérification matérielle et électrique | T-035 | Carte, modules, alimentations, tensions, diviseur TP3, polarité DO, pont LDR et conflit LED consignés ; aucun GPIO hors limites |
+> | P1 | Tests capteurs individuels | T-036 | Chaque capteur testé séparément avec relevés ; valeurs brutes/plausibles et états d'erreur observés |
+> | P2 | Firmware ESP32 intégré | T-013, T-014, T-015, T-016 | Messages `telemetry-v1` valides, tampon/LWT, simulation Wokwi séparée |
+> | P3 | Réseau Wi-Fi local | T-037 | ESP32 ↔ poste local vérifié en routeur partagé et en hotspot, sans Internet |
+> | P4 | Broker MQTT local | T-003 (terminé), T-038 | Broker authentifié/ACL joignable depuis l'ESP32 sur le réseau local, non exposé |
+> | P5 | Ingestion Python | T-006, T-007 | Message MQTT valide → persistance idempotente ; rejets journalisés |
+> | P6 | Persistance SQLite | T-002 (terminé), T-008 | Schéma/migration `gas_adc_raw`, requêtes, agrégats et sauvegarde vérifiés |
+> | P7 | API FastAPI | T-009 | Routes lecture/`/health` et frontend statique servis localement |
+> | P8 | Dashboard web natif | T-010, T-011, T-012 | Valeurs, courbes, états vides/erreurs et provenance affichés sans Internet |
+> | P9 | Analytique, anomalies, prévisions | T-039, T-020 → T-030 | Statistiques/anomalies, baseline, skill score, alertes ; vue modèles |
+>
+> Le harnais de simulation T-004/T-005 reste un support de test optionnel
+> (hors chemin critique). Les intégrations Open-Meteo (T-017/T-018) et
+> Telegram (T-028) sont optionnelles et dépendantes d'Internet ; elles ne
+> bloquent aucune phase P0–P8. Les incréments I0–I6 ci-dessous restent la
+> description des capacités et de leurs portes, mais l'ordre de réalisation
+> qui prime est P0 → P1 → P2 → P3 → P4 → P5 → P6 → P7 → P8 → P9.
+
 ### I0 — Socle exécutable
 
 **Objectif.** Un dépôt qui démarre sur une machine vierge : configuration
-validée, broker authentifié, base créée, outillage de test.
+validée, broker authentifié, base créée, outillage de test. La plateforme
+locale active est le poste portable Linux (ADR-0016).
 
 **Dépendances.** Aucune.
 
@@ -62,10 +86,12 @@ anonyme affiché.
 
 ---
 
-### I1 — Tranche verticale simulée + interface
+### I1 — Tranche verticale simulée + interface (support optionnel)
 
 **Objectif.** Prouver la chaîne mesure → stockage → API → interface **sans
-matériel**, avec la provenance visible.
+matériel**, avec la provenance visible. Dans l'ordre révisé, ce harnais est un
+support de test optionnel et n'est plus un prérequis bloquant avant le
+matériel (P0–P1).
 
 **Dépendances.** I0.
 
@@ -81,52 +107,62 @@ bandeau explicite et non une page blanche.
 **Démonstration.** Navigateur : temps réel qui se met à jour, historique 24 h,
 bascule `real`/`sim`.
 
-*Cet incrément dé-risque tout le reste. En cas d'échec, on le corrige avant
-d'aller plus loin.*
+*Ce harnais dé-risque les tests logiciels, mais la priorité d'exécution est la
+chaîne matérielle locale P0 → P8.*
 
 ---
 
 ### I2 — Matériel et protocole réel
 
-**Objectif.** Intégrer le matériel réellement disponible au firmware ESP32,
-après vérification des variantes et niveaux électriques ; garder le Raspberry
-Pi 5 comme plateforme locale. L'interface consomme le même contrat versionné
-et affiche les grandeurs réellement disponibles avec `src=real`.
+**Objectif.** Vérifier le matériel et les niveaux électriques, tester chaque
+capteur individuellement puis intégrer le firmware ESP32. Les services locaux
+tournent sur le **poste portable Linux (Omarchy / Arch)** — routeur Wi-Fi
+partagé ou hotspot du poste, cœur hors ligne. Le Raspberry Pi 5 est une cible
+future optionnelle différée (ADR-0016). L'interface consomme le même contrat
+versionné et affiche les grandeurs réellement disponibles avec `src=real`.
 
-**Dépendances.** I1 (l'ingestion doit déjà fonctionner).
+**Dépendances.** P0–P1 (T-035, T-036) ; les tâches logicielles P5–P8 peuvent
+être développées avec le harnais simulé en support.
 
-**Matériel de départ.** ESP32, Raspberry Pi 5, breadboard, DHT11, LDR, MH-RD
-(plaque + comparateur AO/DO), capteur de gaz à identifier. Aucun capteur de
-pression n'est actuellement recensé. T-014 intègre DHT11, LDR et MH-RD ; le
-gaz reste déconnecté et la pression n'est ni mesurée ni simulée en `src=real`.
-AO produit un état analogique de plaque, DO un état binaire au seuil réglable ;
-aucun des deux n'est un pluviomètre.
+**Matériel de départ.** ESP32, poste portable Linux, breadboard et fils,
+DHT11, LDR, module de pluie (DO), module de gaz MQ-135 identifié dans TP3
+(détails physiques à vérifier). Aucun capteur de pression n'est recensé.
+T-014 intègre DHT11, LDR, module de pluie et MQ-135 (code ADC brut seulement) ;
+`pressure_hpa`, `lux` et `rain_mm` restent absents/null en `src=real`.
+Affectation de travail : DHT11 GPIO4, MQ-135 AO GPIO34 via diviseur TP3,
+module de pluie DO GPIO27, LDR GPIO32 ; conflit LED GPIO26/GPIO2 à trancher.
+AO/DO ne sont pas des mesures de pluie en mm, et `gas_adc_raw` n'est pas une
+concentration.
 
-**Tâches.** T-013 (architecture modulaire PlatformIO + `SIM_MODE`), T-014
-(drivers DHT11/LDR/MH-RD après contrôles électriques + NTP), T-015 (tampon NVS,
-reconnexion, LWT), T-016 (Wokwi + test de contrat). L'identification du gaz et
-l'éventuel ajout d'un baromètre sont des dépendances matérielles explicites,
-pas des valeurs simulées dans le flux réel.
+**Tâches.** T-035 (vérification matérielle/électrique), T-036 (tests capteurs
+individuels), T-013 (architecture modulaire PlatformIO + `SIM_MODE`), T-014
+(drivers DHT11/LDR/pluie/MQ-135 après contrôles électriques + NTP), T-015
+(tampon NVS, reconnexion, LWT), T-016 (Wokwi + test de contrat), T-037 (Wi-Fi
+local), T-038 (intégration broker local). Les tâches P5–P9 suivent.
 
-**Porte.** Après validation documentée du brochage et des niveaux électriques,
-30 min de mesures DHT11/LDR/MH-RD sans trou, diagnostics cohérents et provenance
-correcte ; pression/gaz restent indisponibles ; lux reste null sauf calibration
-photométrique et l'indice LDR relatif reste null sauf calibration locale ;
-coupure Wi-Fi de 5 min → reprise sans perte ; LWT visible dans
-`/health`. Si le câblage physique ne peut pas être vérifié, démonstration
-Wokwi en `src=sim`, sans déclarer la porte matérielle franchie.
+**Porte.** Après validation documentée du brochage et des niveaux électriques
+(mesures au multimètre, diviseur TP3 vérifié, polarité DO vérifiée), 30 min de
+mesures DHT11/LDR/pluie sans trou, diagnostics cohérents et provenance correcte ;
+`gas_adc_raw` éventuellement présent uniquement en code brut après vérification
+du module ; pression/lux/pluie en mm absents ; coupure Wi-Fi de 5 min → reprise
+sans perte ; LWT visible dans `/health`. Si le câblage physique ne peut pas
+être vérifié, démonstration Wokwi en `src=sim`, sans déclarer la porte
+matérielle franchie.
 
 **Démonstration.** Carte ESP32 avec capteurs réellement vérifiés ou diagramme
 Wokwi étiqueté `sim`, mesures et canaux indisponibles visibles dans l'interface,
-coupure réseau simulée. La plateforme locale tourne sur Raspberry Pi 5.
+coupure réseau simulée. La plateforme locale tourne sur le poste portable
+Linux, sans dépendance à Internet.
 
 ---
 
-### I3 — Prévisions externes et comparaison
+### I3 — Prévisions externes et comparaison (optionnel Internet)
 
-**Objectif.** Répondre à « à quel point la météo officielle se trompe ici ? ».
+**Objectif.** Répondre à « à quel point la météo officielle se trompe ici ? »
+quand Internet est disponible, sans rendre cette dépendance obligatoire.
 
-**Dépendances.** I1 (API et frontend existants).
+**Dépendances.** I1 (API et frontend existants) ; intégration optionnelle hors
+chemin critique P0–P8 (ADR-0016).
 
 **Tâches.** T-017 (connecteur + scheduler), T-018 (endpoint comparaison et
 biais), T-019 (vue comparaison).
@@ -150,7 +186,8 @@ d'aller plus loin, l'état atteint est déclaré.
 
 **Objectif.** Un jeu de données propre et une référence honnête : persistance.
 
-**Dépendances.** I1 (historique), I3 (prévisions externes comme feature).
+**Dépendances.** I1 (historique) ; I3 (prévisions externes comme feature
+optionnelle, omise proprement sans Internet).
 
 **Tâches.** T-020 (dataset builder + features), T-021 (persistance + harnais
 d'évaluation walk-forward).
@@ -206,7 +243,8 @@ en ≤ 5 min, avec justification stockée ; (b) 1 h stable → zéro alerte. Un
 capteur muet produit une alerte `sensor_fault`.
 
 **Démonstration.** Rejeu `rain_front` commenté, alerte affichée dans
-l'interface (Telegram si configuré), puis scénario stable silencieux.
+l'interface locale même sans Internet (Telegram seulement si configuré et
+connecté), puis scénario stable silencieux.
 
 ---
 
@@ -218,8 +256,8 @@ documentation, figures.
 **Dépendances.** Tous les incréments réalisés.
 
 **Tâches.** T-031 (rate limit, CORS, revue secrets), T-032 (tests E2E, lint,
-couverture), T-033 (sauvegarde/restauration, procédure edge), T-034
-(documentation finale et figures).
+couverture), T-033 (sauvegarde/restauration, procédure de déploiement sur poste
+portable Linux), T-034 (documentation finale et figures).
 
 **Porte.** Démonstration complète en 10 min sans intervention manuelle autre
 que le lancement ; aucune donnée simulée présentée comme réelle ; dépôt propre
@@ -230,43 +268,50 @@ comparaison → modèle → alerte → bilan d'état.
 
 ## 4.3 Ordre et parallélisme
 
+Ordre de référence (ADR-0016/0017) : **P0 vérification matérielle/électrique →
+P1 tests capteurs individuels → P2 firmware ESP32 intégré → P3 Wi-Fi local →
+P4 broker MQTT local → P5 ingestion Python → P6 persistance SQLite → P7 API
+FastAPI → P8 dashboard → P9 analytique/anomalies/prévisions**. Les tâches de
+support (simulation T-004/T-005, Wokwi T-016) et les intégrations optionnelles
+Internet (Open-Meteo T-017/T-018, Telegram T-028) ne bloquent pas le chemin
+critique. Le socle I0 (T-001..T-003, fait) est un prérequis déjà disponible.
+
 ```mermaid
 flowchart LR
-    I0["I0 Socle"] --> I1["I1 Tranche simulée + interface"]
-    I1 --> I2["I2 Matériel"]
-    I1 --> I3["I3 Externe + comparaison"]
-    I1 --> I4a["I4a Baseline ML"]
-    I3 --> I4a
-    I4a --> I4b["I4b Ridge"]
-    I4b --> I4c["I4c GBM + service"]
-    I4c --> I6["I6 Consolidation"]
-    I2 --> I5["I5 Alertes"]
-    I4b --> I5
-    I5 --> I6
-    I3 --> I6
+    P0["P0 Vérif. matériel/électrique<br/>T-035"] --> P1["P1 Tests capteurs<br/>T-036"]
+    P1 --> P2["P2 Firmware ESP32<br/>T-013..T-016"]
+    P2 --> P3["P3 Wi-Fi local<br/>T-037"]
+    P3 --> P4["P4 Broker MQTT local<br/>T-003 ✓ + T-038"]
+    P4 --> P5["P5 Ingestion Python<br/>T-006, T-007"]
+    P5 --> P6["P6 SQLite<br/>T-002 ✓ + T-008"]
+    P6 --> P7["P7 FastAPI<br/>T-009"]
+    P7 --> P8["P8 Dashboard<br/>T-010..T-012"]
+    P8 --> P9["P9 Analytique/anomalies/prévisions<br/>T-039, T-020..T-030"]
+    I0["I0 Socle ✓ T-001..T-003"] -.prérequis déjà fait.-> P4
+    P5 -.support optionnel.-> SIM["T-004/T-005 simulation"]
+    P9 -.optionnel Internet.-> EXT["T-017/T-018 Open-Meteo<br/>T-028 Telegram"]
 ```
 
-Chemin critique : I0 → I1 → I3 → I4a → I4b → I4c → I6. I2 (matériel) et I5
-(alertes) sont parallélisables ; I2 est remplaçable par Wokwi et n'est jamais
-bloquant pour la démonstration logicielle.
+Chemin critique : P0 → P1 → P2 → P3 → P4 → P5 → P6 → P7 → P8 → P9. La
+simulation et Wokwi restent des supports de test ; Open-Meteo et Telegram sont
+hors cœur et optionnels.
 
 ## 4.4 Calendrier indicatif
 
-Plan indicatif de 15 jours ouvrés, recalé au démarrage effectif de I0. Le
-découpage importe plus que les dates : chaque ligne est une porte, pas une
-promesse.
+Plan indicatif de 15 jours ouvrés, recalé sur l'ordre révisé. Le découpage
+importe plus que les dates : chaque ligne est une porte, pas une promesse.
 
-| Jour | Incrément | Sortie attendue |
+| Jour | Phase | Sortie attendue |
 |---|---|---|
-| J1 | I0 | socle, schéma, broker |
-| J2–J4 | I1 | chaîne simulée + interface |
-| J5–J7 | I2 (et I3 en parallèle) | firmware et/ou Wokwi, connecteur externe |
-| J8–J9 | I3 | comparaison et biais |
-| J10–J11 | I4a | dataset, persistance, harnais d'évaluation |
-| J12 | I4b | Ridge comparé |
-| J13–J14 | I4c | GBM (si justifié), service, vue modèles |
-| J13–J15 | I5 (en parallèle) | alertes, scénarios, panneau |
-| Fin | I6 | tests, sécurité, rapport, démo |
+| J1 | P0 | vérification matérielle/électrique : carte, modules, tensions, diviseur TP3, polarité DO, conflit LED |
+| J2 | P1 | tests capteurs individuels DHT11, LDR, pluie, MQ-135 (brut) |
+| J3–J4 | P2 | firmware ESP32 intégré, tampon/LWT, simulation Wokwi séparée |
+| J5 | P3–P4 | Wi-Fi local (routeur partagé et hotspot), broker MQTT local joignable et ACL |
+| J6–J7 | P5–P6 | ingestion Python, validation, persistance SQLite idempotente, requêtes/agrégats |
+| J8 | P7 | API FastAPI lecture/`/health` + service statique |
+| J9–J10 | P8 | dashboard web natif : temps réel, historique, états et provenance |
+| J11–J14 | P9 | analytique/détection d'anomalies puis baseline ML, Ridge/GBM si justifié, alertes |
+| J15 | Consolidation | tests, sécurité, sauvegarde, documentation, démo hors ligne |
 
 Marge : les week-ends et deux jours non affectés servent aux imprévus matériels
 et à la rédaction. Ils ne sont pas planifiés comme du développement.
@@ -291,17 +336,22 @@ coupe légitime est celle qui préserve un état cohérent et une parole honnêt
 
 ## 4.6 Bilan de fin de temps (gabarit à remplir)
 
+État au 2026-12-21 : socle I0 implémenté/testé (T-001 à T-003, broker vérifié
+manuellement sur Mosquitto réel) ; aucune capacité métier ni aucun capteur
+validé. Le contrat `telemetry-v1` inclut l'ajout documentaire optionnel
+`gas_adc_raw` (ADR-0017) ; la migration SQLite correspondante reste à faire.
+
 | Capacité | Conçu | Spécifié | Implémenté | Testé | Validé | Notes |
 |---|---|---|---|---|---|---|
-| CAP-01 Acquisition | oui | oui | | | | réel / Wokwi / simulé |
-| CAP-02 Connectivité | oui | oui | | | | tolérances de coupure |
-| CAP-03 Stockage | oui | oui | | | | volume, couverture |
-| CAP-04 Supervision | oui | oui | | | | vues disponibles |
-| CAP-05 Comparaison | oui | oui | | | | biais mesuré |
-| CAP-06 Prévision | oui | oui | | | | palier atteint (I4a/b/c) |
-| CAP-07 Alerte | oui | oui | | | | scénarios passés |
-| CAP-08 Simulation | oui | oui | | | | temps réel / accéléré |
-| CAP-09 Exploitabilité | oui | oui | | | | démarrage, sauvegarde |
+| CAP-01 Acquisition | oui | oui | non | non | non | matériel à vérifier (P0–P2) |
+| CAP-02 Connectivité | oui | oui | non | non | non | réseau local routeur/hotspot hors ligne |
+| CAP-03 Stockage | oui | oui | partiel (T-002) | partiel (T-002) | non | base créée ; ingestion non implémentée |
+| CAP-04 Supervision | oui | oui | non | non | non | dashboard P8 |
+| CAP-05 Comparaison | oui | oui | non | non | non | Open-Meteo optionnel Internet |
+| CAP-06 Prévision | oui | oui | non | non | non | P9 ; pression indisponible |
+| CAP-07 Alerte | oui | oui | non | non | non | Telegram optionnel |
+| CAP-08 Simulation | oui | oui | non | non | non | support optionnel |
+| CAP-09 Exploitabilité | oui | oui | non | non | non | socle I0 seul ; P0–P9 à faire |
 
 Règle de lecture : une case vide n'est pas un échec, c'est une information
 exacte. Une case cochée sans preuve dans le dépôt est un mensonge.
@@ -310,11 +360,11 @@ exacte. Une case cochée sans preuve dans le dépôt est un mensonge.
 
 | Moment | Question à trancher | Décision possible |
 |---|---|---|
-| Fin de I1 | La chaîne simulée et l'interface tiennent-elles ? | oui → matériel + externe ; non → corriger I1, Wokwi seulement |
-| Fin de I2 | Les données réelles arrivent-elles de façon fiable ? | oui → ML sur réel ; non → ML sur sim, rapport honnête |
-| Fin de I4a | Le protocole d'évaluation est-il fiable ? | oui → Ridge ; non → corriger avant tout modèle |
-| Fin de I4b | Ridge bat-il la persistance ? | oui → tenter GBM ; non → GBM reste une expérience documentée, pas un livrable annoncé |
-| Fin de I5 | L'alerte est-elle crédible ? | oui → démo ; non → limiter à `sensor_fault` et l'annoncer |
+| Fin de P0 | Le matériel et les niveaux électriques sont-ils sûrs et documentés ? | oui → P1 ; non → corriger câblage/diviseur/polarité avant toute alimentation |
+| Fin de P1 | Chaque capteur répond-il séparément avec des valeurs plausibles ? | oui → firmware intégré P2 ; non → isoler le capteur défaillant, ne pas l'intégrer |
+| Fin de P4 | L'ESP32 joint-il le broker local en routeur partagé et en hotspot, sans Internet ? | oui → ingestion P5 ; non → corriger réseau/pare-feu/ACL |
+| Fin de P8 | La chaîne locale hors ligne est-elle visible et honnête dans le dashboard ? | oui → analytique/prévisions P9 ; non → corriger avant ML |
+| Fin de P9 | Les prévisions/alertes sont-elles crédibles sur données disponibles ? | oui → démo ; non → livrer baseline/analytique et rapport honnête |
 
 ## 4.8 Définition de « terminé » (tous incréments)
 

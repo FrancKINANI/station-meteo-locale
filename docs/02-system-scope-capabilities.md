@@ -40,15 +40,15 @@ non réalisée, et le bilan d'état le dit explicitement.
 
 | ID | Capacité | Description | Prio | Version | Module | Critère d'acceptation (haut niveau) |
 |---|---|---|---|---|---|---|
-| CAP-01 | Acquisition environnementale | Lire les grandeurs effectivement équipées (actuellement T, HR, ADC LDR et eau sur plaque ; indice lumineux relatif seulement après calibration locale) ; prendre en charge pression et autres capteurs optionnels sans fabriquer de mesure ; horodater et diagnostiquer | M | v1 | MOD-1 | Message valide toutes les 60 s ; capteur absent ⇒ valeur null/absente et qualité déclarée ; pression/lux/gaz deviennent disponibles seulement après équipement et qualification appropriés |
-| CAP-02 | Connectivité et transmission | Publier en MQTT QoS 1, se reconnecter, tamponner en cas de coupure réseau, publier un état en ligne/hors ligne | M | v1 | MOD-1, MOD-3 | Coupure Wi-Fi de 5 min → aucune mesure perdue après reconnexion (`seq` continu, doublons dédupliqués) |
+| CAP-01 | Acquisition environnementale | Lire les grandeurs effectivement équipées (actuellement T, HR, ADC LDR sur GPIO32, eau sur plaque via DO GPIO27 et réponse ADC brute du gaz MQ-135 via GPIO34/diviseur TP3 après vérification ; indice lumineux relatif seulement après calibration locale) ; prendre en charge pression et autres capteurs optionnels sans fabriquer de mesure ; horodater et diagnostiquer | M | v1 | MOD-1 | Message valide toutes les 60 s ; capteur absent ⇒ valeur null/absente et qualité déclarée ; pression/lux/gaz interprété deviennent disponibles seulement après équipement et qualification appropriés ; le gaz n'expose qu'un code ADC brut |
+| CAP-02 | Connectivité et transmission | Publier en MQTT QoS 1, se reconnecter, tamponner en cas de coupure réseau, publier un état en ligne/hors ligne ; fonctionner sur réseau local (routeur Wi-Fi partagé ou hotspot du poste) sans Internet | M | v1 | MOD-1, MOD-3 | Coupure Wi-Fi de 5 min → aucune mesure perdue après reconnexion (`seq` continu, doublons dédupliqués) ; ESP32→broker local fonctionnel hors Internet dans les deux scénarios réseau |
 | CAP-03 | Stockage historique | Persister observations, prévisions externes, prévisions locales et alertes de façon idempotente | M | v1 | MOD-4 | Rejeu du même message 3 fois → une seule ligne ; requête d'agrégat 72 h < 1 s |
 | CAP-04 | Supervision temps réel et historique | Interface web native (HTML/CSS/JS) consommant l'API : valeurs actuelles, courbes SVG, plage temporelle, agrégats, état de la station, provenance | M | v1 | MOD-5, MOD-6 | Interface servie sans erreur, données ≤ 30 s, badge `sim`/`real` visible, aucun accès direct à la base |
-| CAP-05 | Comparaison avec prévision externe | Récupérer Open-Meteo (cache 30 min), aligner temporellement, afficher l'écart par grandeur lorsque l'observation locale existe | M | v1 | MOD-5 | Courbes/biais calculés uniquement sur des paires disponibles ; pression locale exclue tant que le baromètre manque |
+| CAP-05 | Comparaison avec prévision externe | Récupérer Open-Meteo (cache 30 min), aligner temporellement, afficher l'écart par grandeur lorsque l'observation locale existe ; intégration optionnelle dépendante d'Internet, dégradation propre hors ligne | M | v1 | MOD-5 | Courbes/biais calculés uniquement sur des paires disponibles ; pression locale exclue tant que le baromètre manque ; absence d'Internet → dernière prévision connue ou indisponibilité expliquée, jamais d'erreur du cœur |
 | CAP-06 | Prévision locale 1–3 h | Cible architecturale T et P à +1/+2/+3 h ; une cible n'est entraînée/servie que si mesures locales suffisantes existent | M | v1 | MOD-7 | MAE et skill score par cible/horizon ; pression explicitement indisponible dans l'inventaire actuel ; refus de servir un modèle non validé |
-| CAP-07 | Détection et alerte pluie | Détection d'eau sur plaque et architecture cible de risque/alerte (règles + tendance de pression), anti-rebond et acquittement | M | v1 | MOD-8 | MH-RD seul = événement d'eau sur plaque ; règles de risque reposant sur ΔP désactivées tant que la pression locale manque |
+| CAP-07 | Détection et alerte pluie | Détection d'eau sur plaque et architecture cible de risque/alerte (règles + tendance de pression), anti-rebond et acquittement ; alerte visible localement sans Internet, notification distante optionnelle | M | v1 | MOD-8 | MH-RD seul = événement d'eau sur plaque ; règles de risque reposant sur ΔP désactivées tant que la pression locale manque ; Telegram absent/hors ligne → alerte persistée et visible dans l'interface locale |
 | CAP-08 | Simulation et rejeu | Générer un historique réaliste et rejouer des scénarios dans le broker, tout marqué `sim` | M | v1 | MOD-2 | `make sim` produit 3 semaines cohérentes (cycles jour/nuit, fronts) en < 60 s |
-| CAP-09 | Exploitabilité | Configuration par `.env`, logs structurés, migrations de schéma, tests, démarrage en une commande | M | v1 | MOD-9 | `make setup && make passwd && make up && make db` puis `make test` vert sur machine vierge |
+| CAP-09 | Exploitabilité | Configuration par `.env`, logs structurés, migrations de schéma, tests, démarrage en une commande sur poste portable Linux ; services cœur fonctionnels hors ligne | M | v1 | MOD-9 | `make setup && make passwd && make up && make db` puis `make test` vert sur machine vierge ; chaîne cœur opérationnelle sans accès Internet |
 | CAP-10 | Accès local direct (HTTP) | Endpoint HTTP JSON sur l'ESP32 (diagnostic, secours si broker indisponible) | S | v1.x | MOD-1 | `curl http://<ip>/api/v1/latest` renvoie le dernier message valide |
 | CAP-11 | Étalonnage et détection de panne capteur | Offsets configurables par capteur, alerte « données manquantes / aberrantes » | S | v1.x | MOD-1, MOD-8 | Débrancher un capteur → alerte `sensor_fault` et non une valeur aberrante silencieuse |
 | CAP-12 | Corrections de biais apprises | Apprendre l'écart API↔local par créneau horaire et l'appliquer aux prévisions externes | S | v1.x | MOD-7 | Biais résiduel après correction < biais brut sur le jeu de validation |
@@ -63,10 +63,11 @@ Chaque capacité est suivie sur cinq axes : **conçu** (décrite ici),
 existant), **testé** (tests verts), **validé** (vérifié sur données réelles, ou
 déclaré « validé sur simulation »).
 
-**État au 2026-12-17** : toutes les capacités `M` sont conçues et spécifiées ;
-aucune n'est implémentée (l'implémentation commence à I0). Le tableau vivant de
-ces statuts est tenu dans `docs/04-architecture-roadmap.md` §4.6 — une seule
-source de vérité, pour éviter deux tableaux qui divergent.
+**État au 2026-12-21** : toutes les capacités `M` sont conçues et spécifiées ;
+le socle I0 est implémenté/testé (T-001 à T-003), aucune capacité métier n'est
+encore implémentée. Le tableau vivant de ces statuts est tenu dans
+`docs/04-architecture-roadmap.md` §4.6 — une seule source de vérité, pour
+éviter deux tableaux qui divergent.
 
 ### Capacités hors périmètre produit (W) et raisons
 
@@ -108,17 +109,26 @@ interface web ; notifications d'alerte.
 6. Aucun secret (MQTT, jeton) exposé au navigateur : le frontend ne connaît que
    les routes HTTP de l'API (ADR-0013).
 7. Aucun `rain_mm` présenté comme un cumul sans pluviomètre calibré ; une
-   détection de surface reste `rain_detected`.
+   détection de surface reste `rain_detected` et le module de pluie ne mesure
+   jamais de millimètres.
 8. ADC brut, luminosité relative calibrée et lux photométriques sont des
    champs distincts ; un code ADC n'est jamais présenté en lux.
-9. Le signal du capteur de gaz est inutilisable tant que sa référence,
-   alimentation, sortie, unité et méthode d'étalonnage ne sont pas établies.
+9. Le module de gaz MQ-135 n'expose qu'un code ADC brut optionnel
+   (`gas_adc_raw`) après vérification électrique ; aucune concentration en ppm,
+   aucun indice de qualité d'air ni unité tant que le module, son alimentation,
+   sa sortie et une calibration ne sont pas établis.
+10. Les fonctions cœur (acquisition → broker local → ingestion → SQLite → API →
+    dashboard) ne dépendent pas d'Internet ; Open-Meteo et Telegram sont des
+    intégrations optionnelles qui dégradent proprement hors ligne.
+11. Aucun raccordement alimenté n'est déclaré validé sans vérification
+    électrique des niveaux (ESP32 3,3 V uniquement, non tolérant au 5 V ;
+    diviseur TP3 obligatoire pour l'AO MQ-135 ; pont diviseur pour la LDR).
 
 ## 2.5 Couverture du sujet académique
 
 | Exigence du sujet (fiche 15) | Capacité | Statut |
 |---|---|---|
-| Mesurer T, HR, P, luminosité, pluie | CAP-01 | architecture v1 ; inventaire actuel : DHT11, signal LDR brut (indice relatif après calibration), MH-RD eau sur plaque ; pression absente |
+| Mesurer T, HR, P, luminosité, pluie | CAP-01 | architecture v1 ; inventaire actuel : DHT11, signal LDR brut sur GPIO32 (indice relatif après calibration), module de pluie DO sur GPIO27 (eau sur plaque), gaz MQ-135 brut sur GPIO34 via diviseur TP3 après vérification ; pression absente |
 | Publier en continu | CAP-02 | v1 |
 | Comparer avec une API de prévision | CAP-05 | v1 |
 | Alerte de pluie | CAP-07 | v1 |

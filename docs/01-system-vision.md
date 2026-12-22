@@ -73,14 +73,21 @@ un baseline difficile à battre sur une variable lente. Le gain attendu se situe
 physiquement informative. Le rapport doit présenter le *skill score* par horizon,
 pas une moyenne unique qui masquerait ce fait.
 
-**État matériel disponible (2026-12-17).** La carte actuelle comprend un
-DHT11, une LDR et un module MH-RD ; le Raspberry Pi 5 héberge les services,
-l'ESP32 reste le firmware. Aucun capteur de pression n'est identifié, donc O2
-sur P, le modèle local de pression et les alertes reposant sur ΔP ne peuvent pas
-être validés sur données physiques tant qu'un baromètre n'est pas ajouté. Le
-DHT11 a une précision annoncée plus faible que le seuil O2 ; la cible demeure
-une cible de conception, pas une performance revendiquée. Le gaz attend
-l'identification exacte. Les incréments suivants restent planifiés.
+**État matériel disponible (2026-12-21).** La carte actuelle comprend un
+DHT11, une LDR, un module capteur de pluie et un module de gaz MQ-135 identifié
+dans la documentation TP3 (identité physique, alimentation et sortie AO à
+vérifier). Le **poste portable Linux (Omarchy / Arch)** héberge les services
+locaux (broker MQTT, ingestion, SQLite, API, frontend, analytique, alertes et
+ML) ; le Raspberry Pi 5 est retiré de l'implémentation actuelle et différé
+comme cible optionnelle (ADR-0016). Le réseau local peut être un Wi-Fi partagé
+ou un hotspot du poste ; le cœur fonctionne sans Internet. Aucun capteur de
+pression n'est identifié, donc O2 sur P, le modèle local de pression et les
+alertes reposant sur ΔP ne peuvent pas être validés sur données physiques tant
+qu'un baromètre n'est pas ajouté. Le DHT11 a une précision annoncée plus faible
+que le seuil O2 ; la cible demeure une cible de conception, pas une
+performance revendiquée. Le MQ-135 ne fournit au mieux qu'un code ADC brut
+(`gas_adc_raw`), jamais une concentration ; le module de pluie ne mesure pas
+de mm. Les incréments suivants restent planifiés.
 
 ### 1.5.2 Critères de validation expérimentale
 
@@ -141,16 +148,18 @@ Hors vision v1, explicitement :
 | # | Hypothèse | Si elle est fausse |
 |---|---|---|
 | H1 | **Certains** capteurs pourront être disponibles (école ou achat), pas nécessairement tous | Le système est conçu pour fonctionner en configuration simulée ; les capteurs réellement disponibles s'ajoutent sans refonte (payload extensible, `src` explicite) |
-| H2 | Les services locaux tournent sur le Raspberry Pi 5 ; l'ESP32 publie par Wi-Fi/MQTT | Même code de services sur poste de développement si nécessaire ; le Pi est la cible locale retenue |
+| H2 | Les services locaux tournent sur un poste portable Linux (Omarchy / Arch) ; l'ESP32 publie par Wi-Fi/MQTT sur le réseau local (routeur partagé ou hotspot du poste) | Le même code de services reste portable vers un poste ou un Raspberry Pi 5 différé (ADR-0016) ; le cœur fonctionne sans Internet |
 | H3 | La quantité de données dépend de la durée réelle de fonctionnement de la station, pas du calendrier du projet | Le pipeline et les algorithmes sont validés sur données simulées ; toute performance est déclarée « sur simulation » et ne vaut pas validation terrain |
-| H4 | Open-Meteo reste gratuit et sans clé | Connecteur abstrait : substitution d'un autre fournisseur sans impact sur le reste (ADR-0005) |
-| H5 | L'utilisateur peut exposer un webhook sortant (Telegram) | Alerte visible dans l'interface web + journal, notification optionnelle |
+| H4 | Open-Meteo reste gratuit et sans clé | Connecteur abstrait : substitution d'un autre fournisseur sans impact sur le reste (ADR-0005) ; intégration optionnelle si Internet est absent |
+| H5 | L'utilisateur peut exposer un webhook sortant (Telegram) | Alerte visible dans l'interface web locale + journal ; notification Telegram optionnelle et dépendante d'Internet |
+| H6 | Le réseau local (routeur Wi-Fi ou hotspot du poste) suffit à relier ESP32 et serveur local | Le mode hotspot du poste reste le repli ; aucune fonctionnalité cœur ne dépend d'Internet |
 
 ## 1.8 Risques majeurs
 
 | Risque | Impact | Probabilité | Mitigation |
 |---|---|---|---|
-| Matériel indisponible ou défaillant | Pas de mesures réelles | Moyenne | Wokwi + générateur de séries réalistes dès la semaine 1 ; `src=sim` |
+| Matériel indisponible ou défaillant | Pas de mesures réelles | Moyenne | Vérification électrique puis tests capteurs individuels avant intégration ; Wokwi + générateur de séries réalistes en support ; `src=sim` |
+| Poste local éteint/en veille ou Wi-Fi indisponible | Collecte interrompue | Moyenne | Tampon NVS ESP32, reprise au retour ; documents d'exploitation ; pas de dépendance Internet |
 | Données insuffisantes pour entraîner | Modèle sans valeur | Élevée | Baselines d'abord ; rapport de skill honnête ; apprentissage sur delta, features physiques |
 | Dérive du périmètre (interface web « joli » avant que ça marche) | Retard sur le cœur | Moyenne | Roadmap en tranches verticales, interface minimaliste en I1 |
 | Fuite de secrets dans le dépôt | Faute éliminatoire | Faible | `.env`/`secrets.h` ignorés, contrôle avant rendu, ADR-0009 |

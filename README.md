@@ -7,9 +7,12 @@ prévision à court terme (1–3 h) et alerte pluie.
 
 > **État : architecture cible documentée, réalisation progressive.**
 > Le socle I0 est fait (T-001 bootstrap, T-002 configuration + base SQLite,
-> T-003 broker authentifié + ACL, vérifié sur broker réel). La chaîne simulée
-> I1 reste à faire ; les fonctionnalités décrites ci-dessous restent
-> **conçues et spécifiées**, pas opérationnelles. Le bilan d'état tenu dans
+> T-003 broker authentifié + ACL, vérifié sur broker réel). La suite suit
+> désormais l'ordre matériel-first : vérification électrique du matériel et des
+> capteurs, firmware ESP32 intégré, réseau local, broker local, ingestion,
+> SQLite, API FastAPI, dashboard, puis analytique/prévision. Les
+> fonctionnalités décrites ci-dessous restent **conçues et spécifiées**, pas
+> opérationnelles. Le bilan d'état tenu dans
 > `docs/04-architecture-roadmap.md` §4.6 dit ce qui est réellement implémenté,
 > testé et validé.
 
@@ -21,11 +24,13 @@ prévision à court terme (1–3 h) et alerte pluie.
 | 2 | System Scope & Capabilities | ✅ | `docs/02-system-scope-capabilities.md` |
 | 3 | System Architecture | ✅ | `docs/03-system-architecture.md` |
 | 4 | Architecture Roadmap | ✅ | `docs/04-architecture-roadmap.md` |
-| 5 | ADRs niveau système (15) | ✅ | `docs/05-adrs/` |
+| 5 | ADRs niveau système (17) | ✅ | `docs/05-adrs/` |
 | 6 | Module Specifications (9) | ✅ | `docs/06-module-specs/` |
-| 7 | Implementation Tasks (34) | ✅ | `docs/07-implementation-tasks.md` |
+| 7 | Implementation Tasks (39) | ✅ | `docs/07-implementation-tasks.md` |
 
-Implémentation : socle I0 terminé (T-001 à T-003), prochaine tâche `T-004` (générateur de séries simulées).
+Implémentation : socle I0 terminé (T-001 à T-003), prochaine étape `T-035`
+(vérification matérielle et électrique : carte, modules, tensions, brochage et
+conflit LED), puis tests capteurs individuels.
 
 ## Le problème
 
@@ -38,28 +43,48 @@ prévision officielle.
 ## Architecture
 
 ```
-ESP32 (Wokwi ou réel) ──MQTT──► Mosquitto ► Ingestion ► SQLite
-                                                          │
-                                    Open-Meteo (HTTP) ──► FastAPI ◄── SQLite
-                                                          │
-                                              Frontend web HTML/CSS/JS
-                                              (navigateur, HTTP/JSON)
+ESP32 (capteurs) ──Wi-Fi──► Mosquitto local (poste portable Linux) ► Ingestion Python ► SQLite
+                                                                                         │
+                                              FastAPI ◄── SQLite                          │
+                                                  │                                      │
+                                      Frontend web HTML/CSS/JS natif                     │
+                                                                                         │
+Analytique, alertes, entraînement/inférence ML (côté Python, sur le poste local) ────────┘
+
+Open-Meteo (HTTP) et Telegram : intégrations optionnelles dépendantes d'Internet
 ```
 
 Le frontend est servi par FastAPI sur `/` (même origine, pas de CORS) et ne
 parle qu'à l'API : aucun accès direct à SQLite, aucun identifiant MQTT.
 
+Le **cœur fonctionne sans Internet** : acquisition ESP32 → Wi-Fi local →
+broker MQTT du poste → ingestion → SQLite → FastAPI → dashboard. Deux scénarios
+réseau locaux sont supportés : (1) ESP32 et poste portable sur le même routeur
+Wi-Fi ; (2) poste portable en hotspot Wi-Fi avec l'ESP32 connecté dessus. Le
+broker reste local, authentifié et jamais exposé publiquement (ADR-0016).
+
 ### Matériel actuellement disponible
 
-Firmware sur ESP32 ; services locaux sur Raspberry Pi 5. L'inventaire confirmé
-comprend breadboard, DHT11, LDR, module de pluie MH-RD (AO/DO) et capteur de gaz
-à identifier. Aucun capteur de pression n'est recensé. La pression locale, les
-lux calibrés et la mesure interprétée de gaz restent indisponibles. Le MH-RD
-indique de l'eau sur sa plaque et ne mesure pas des mm. Les broches et niveaux
-électriques décrits dans [MOD-1](docs/06-module-specs/M1-firmware-acquisition.md)
-sont des propositions non validées ; aucun câblage n'est déclaré prêt. Voir
-l'[audit matériel](docs/08-hardware-audit.md) pour l'écart complet et les
-incertitudes restantes.
+Firmware sur ESP32 ; services locaux sur un **poste portable Linux (Omarchy /
+Arch)**. Le Raspberry Pi 5 n'est plus la cible active : il reste une cible
+future optionnelle différée (ADR-0016). L'inventaire actuel comprend
+breadboard et fils, DHT11, LDR, module capteur de pluie (DO sur GPIO27) et
+module de gaz **MQ-135** identifié dans la documentation TP3 (référence
+physique, alimentation et sortie AO à vérifier). Aucun capteur de pression
+n'est recensé. La pression locale, les lux calibrés, les concentrations de gaz
+et la pluie en mm restent indisponibles ; le MQ-135 ne peut exposer qu'un code
+ADC brut (`gas_adc_raw`) après vérification électrique, et le module de pluie
+ne mesure pas des mm.
+
+Affectation de travail des GPIO (à vérifier électriquement avant raccordement,
+voir [MOD-1](docs/06-module-specs/M1-firmware-acquisition.md) et
+l'[audit matériel](docs/08-hardware-audit.md)) : DHT11 DATA→GPIO4, MQ-135
+AO→GPIO34 **via le diviseur de tension TP3**, module de pluie DO→GPIO27, LDR
+point milieu→GPIO32 (pont diviseur à résistance fixe). La LED témoin présente
+un conflit documenté : GPIO26 dans la table de câblage TP3 et `LED_PIN 2`
+(GPIO2) dans l'exemple de firmware — à trancher physiquement, sans choix
+silencieux. Les entrées ESP32 sont 3,3 V uniquement et non tolérantes au 5 V ;
+aucun câblage n'est déclaré validé à ce stade.
 
 La cible conserve Open-Meteo, ML, alertes, frontend et exploitation. Ces
 incréments ne transforment jamais une prévision externe ou une donnée simulée
@@ -72,25 +97,71 @@ Détail, contrats et modes de défaillance : `docs/03-system-architecture.md`.
 | Couche | Choix | ADR |
 |---|---|---|
 | Firmware | ESP32, Arduino/PlatformIO, Wokwi + matériel réel | ADR-0007 |
+| Serveur local | Poste portable Linux (Omarchy / Arch) ; Pi 5 différé optionnel | ADR-0016 |
+| Réseau local | Wi-Fi routeur partagé ou hotspot du poste ; cœur hors ligne | ADR-0016 |
+| Capteurs et contrat | DHT11, LDR, pluie DO, MQ-135 AO via diviseur TP3 ; gaz brut optionnel | ADR-0015, ADR-0017 |
 | Transport | MQTT QoS 1 (Mosquitto) + endpoint HTTP local de secours | ADR-0001 |
 | Stockage | SQLite (WAL), schéma portable Postgres | ADR-0002 |
 | Services | Python : worker d'ingestion + API FastAPI | ADR-0003 |
 | Interface | HTML + CSS + JavaScript natifs (modules ES, sans build, sans framework) | ADR-0013 |
 | Échange UI/API | HTTP/JSON, uniquement via l'API ; aucun accès base côté navigateur | ADR-0013 |
-| Prévisions externes | Open-Meteo (gratuit, sans clé) | ADR-0005 |
+| Prévisions externes | Open-Meteo (gratuit, sans clé) — intégration optionnelle Internet | ADR-0005, ADR-0016 |
 | ML | persistance → Ridge → HistGradientBoosting si justifié | ADR-0006 |
-| Alertes | machine à états + hystérésis + Telegram | ADR-0010 |
+| Alertes | machine à états + hystérésis + Telegram optionnel | ADR-0010, ADR-0016 |
 | Identité des mesures | `(station_id, boot_id, seq)` | ADR-0014 |
 
 ## Démarrage (socle I0)
 
 ```bash
-make setup                      # uv sync + .env
+make setup                      # crée .venv (uv sync --extra dev) + .env
 make passwd                     # comptes MQTT station + platform (une fois, saisie masquée)
-make up                         # broker Mosquitto
+make up                         # broker Mosquitto local (poste portable Linux)
 make db                         # schéma SQLite
-# I1 à venir : make sim, make api
+# étapes suivantes : T-035 vérification matérielle, T-036 tests capteurs,
+# puis firmware ESP32, Wi-Fi local, ingestion, API, dashboard, analytique/prévision
 ```
+
+Toutes les dépendances Python (FastAPI, paho-mqtt, pandas, scikit-learn, pytest,
+ruff…) sont installées dans `.venv` par `uv sync` et verrouillées par
+`uv.lock` ; aucune n'est installée globalement. PlatformIO est exécuté via
+`uv tool run` (cache uv, installations ESP32 dans `~/.platformio`), sans
+installation système supplémentaire.
+
+## Téléverser le test capteurs sur l'ESP32
+
+Le test matériel actuel est [`tests/test_capteurs.cpp`](tests/test_capteurs.cpp).
+PlatformIO est lancé via `uv tool run` et son projet est configuré dans
+[`firmware/test-capteurs/platformio.ini`](firmware/test-capteurs/platformio.ini) :
+il pointe directement sur ce sketch, sans copie temporaire. Depuis la racine
+du dépôt :
+
+```bash
+make sensors-build              # compile seulement
+make sensors-upload             # compile + téléverse (port auto-détecté)
+make sensors-monitor            # moniteur 115200 + log data/esp32-sensor-output.log
+make sensors-run                # téléverse puis ouvre le moniteur
+```
+
+Si plusieurs ports sont branchés ou si la détection échoue, préciser le port
+(`/dev/ttyUSB0` ou `/dev/ttyACM0`, ou un nom stable de `ls /dev/serial/by-id/`) :
+
+```bash
+make sensors-run PORT=/dev/ttyUSB0
+```
+
+Si l'accès au port est refusé, accorder temporairement les droits à l'utilisateur
+(remplacer le port si nécessaire), puis relancer la commande :
+
+```bash
+sudo setfacl -m u:"$USER":rw /dev/ttyUSB0
+```
+
+`Ctrl+C` arrête le moniteur. Les mesures s'ajoutent à la fin de
+`data/esp32-sensor-output.log` (ignoré par Git). Le premier lancement télécharge
+PlatformIO, la plateforme ESP32 et la bibliothèque DHT dans `~/.platformio` et
+le cache uv. Vérifier le câblage et les limites électriques 3,3 V avant de
+connecter les capteurs ; ce test affiche les valeurs ADC brutes, pas des
+mesures calibrées de gaz ou de luminosité.
 
 Mode « interface seule » (pendant le développement du frontend) :
 
@@ -103,7 +174,7 @@ make frontend-dev               # http://localhost:8080 — exige CORS_ORIGINS
 ```
 contracts/        schéma JSON du message de télémétrie (source de vérité)
 frontend/         interface web native (index.html, src/js, src/css, test)
-firmware/         croquis ESP32 (src/) + projet Wokwi (wokwi/)
+firmware/         croquis ESP32 (src/), projet PlatformIO du test capteurs, Wokwi (wokwi/)
 services/         common (config, DB, unités) · ingest (MQTT→DB) · api (REST + statique)
 ml/               features, entraînement, artefacts versionnés
 sim/              générateur et rejeu de données simulées
@@ -124,6 +195,8 @@ simulées n'est jamais servi pour des mesures réelles.
 Aucun secret dans le dépôt : `.env`, `deploy/mosquitto/passwd` et
 `firmware/include/secrets.h` sont ignorés par Git. Le broker est authentifié
 avec ACL (un compte `station` limité aux topics de sa station, un compte
-`platform` en lecture seule hors commandes) et n'est pas exposé sur Internet.
+`platform` en lecture seule hors commandes), écoute uniquement sur le réseau
+local (routeur ou hotspot du poste) et n'est jamais exposé sur Internet.
 L'API est en lecture (seul l'acquittement d'alerte écrit) et CORS est une liste
-blanche, vide par défaut.
+blanche, vide par défaut. Le cœur fonctionne hors ligne ; Open-Meteo et
+Telegram restent optionnels et dépendants d'Internet.

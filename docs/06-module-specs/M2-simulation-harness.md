@@ -1,12 +1,16 @@
 # MOD-2 — Simulation et rejeu
 
-**Capacités :** CAP-08 · **Incrément :** I1 · **ADR :** 0007, 0008
+**Capacités :** CAP-08 · **Incrément :** I1 (support optionnel hors chemin
+critique P0–P8) · **ADR :** 0007, 0008, 0016
 
 ## But
 
 Permettre de développer, tester et démontrer toute la plateforme **sans
 matériel**, avec des séries physiquement plausibles, et rejouer des scénarios
-précis (front de pluie, nuit claire, canicule) de façon reproductible.
+précis (front de pluie, nuit claire, canicule) de façon reproductible. Dans
+l'ordre révisé (ADR-0016/0017), ce harnais reste un support de test optionnel :
+il ne bloque pas la vérification matérielle/électrique ni la chaîne locale
+réelle.
 
 ## Périmètre
 
@@ -48,10 +52,12 @@ Conséquences à assumer :
   tester les incréments futurs, mais ces grandeurs sont explicitement
   synthétiques et ne prouvent pas leur disponibilité ni la métrologie des
   capteurs physiques actuels. La luminosité simulée utilise un indice
-  `light_relative` synthétique, pas des lux présentés comme calibrés. Tant que
-  le capteur de gaz n'est pas identifié, le simulateur ne crée pas de mesure
-  générique de gaz. Pour représenter le MH-RD, simuler
-  `rain_detected`/`rain_plate_adc`, jamais déduire `rain_mm` de cette plaque.
+  `light_relative` synthétique, pas des lux présentés comme calibrés. Le
+  module MQ-135 n'est pas simulé comme concentration ou indice de qualité
+  d'air ; une éventuelle valeur brute `gas_adc_raw` simulée resterait `sim`,
+  sans unité et sans interprétation. Pour représenter le module de pluie,
+  simuler `rain_detected`/`rain_plate_adc`, jamais déduire `rain_mm` de cette
+  plaque.
 
 ## Modèle de génération
 

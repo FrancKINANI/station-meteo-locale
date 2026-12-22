@@ -23,7 +23,9 @@ vigueur reste unique et traçable.
 | [0012](ADR-0012-pression-absolue-et-msl.md) | Pression absolue au capteur, MSL calculée côté plateforme | Accepté | QA-1, QA-5 |
 | [0013](ADR-0013-frontend-web-natif.md) | Frontend HTML/CSS/JavaScript natif, sans framework | Accepté | QA-3, QA-4, QA-9 |
 | [0014](ADR-0014-identite-message.md) | Identité de message `(station_id, boot_id, seq)` | Accepté | QA-2, QA-5 |
-| [0015](ADR-0015-materiel-reel-et-telemetrie.md) | Inventaire matériel réel, limites de mesure et évolution additive de telemetry-v1 | Accepté | QA-1, QA-5, QA-7 |
+| [0015](ADR-0015-materiel-reel-et-telemetrie.md) | Inventaire matériel réel, limites de mesure et évolution additive de telemetry-v1 | Accepté (complété par 0016, 0017) | QA-1, QA-5, QA-7 |
+| [0016](ADR-0016-poste-local-et-pi5-differe.md) | Poste portable Linux comme serveur local, deux scénarios réseau, cœur hors ligne, Raspberry Pi 5 différé | Accepté | QA-4, QA-6, QA-8 |
+| [0017](ADR-0017-brochage-et-gaz-brut.md) | Brochage ESP32 retenu (GPIO4/27/32/34), MQ-135 via diviseur TP3, gaz brut additif, conflit LED à vérifier | Accepté | QA-1, QA-5, QA-7 |
 
 ## Format
 
@@ -41,7 +43,8 @@ architectural :
 | Sujet | Où |
 |---|---|
 | Sémantique de `rain_mm` (cumul seulement si pluviomètre calibré) | contrat `telemetry-v1`, M1, M8 |
-| Brochage candidat et protections électriques | MOD-1 ; aucun raccordement déclaré validé (ADR-0015) |
+| Brochage, protections électriques et canal gaz brut MQ-135 | ADR-0017, MOD-1 ; aucun raccordement déclaré validé |
+| Poste portable local, hotspot/routeur et cœur hors ligne | ADR-0016, M9 |
 | Graphiques en SVG natif, sans bibliothèque | ADR-0013, M6 |
 | Seuils d'alerte par défaut | M8 |
 | Politique de rétention des tables | M4 |

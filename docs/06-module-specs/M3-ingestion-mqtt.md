@@ -1,7 +1,7 @@
 # MOD-3 — Ingestion MQTT
 
-**Capacités :** CAP-02, CAP-03 · **Incrément :** I1 · **ADR :** 0001, 0003,
-0008, 0011, 0012
+**Capacités :** CAP-02, CAP-03 · **Incrément :** I1 (phases P5–P6 de l'ordre
+révisé) · **ADR :** 0001, 0003, 0008, 0011, 0012, 0016, 0017
 
 ## But
 
@@ -119,6 +119,12 @@ Scénario: conversion de pression
 La conversion MSL est conditionnelle à la présence d'une pression absolue
 mesurée. Dans l'inventaire actuel, `pressure_hpa` est null/absent : aucune MSL
 locale n'est créée et la prévision Open-Meteo ne remplit jamais cette colonne.
+Le broker est local au poste portable Linux (Omarchy / Arch), joignable en
+Wi-Fi sur le réseau local (routeur partagé ou hotspot) ; l'ingestion ne dépend
+pas d'Internet (ADR-0016). Le champ optionnel `gas_adc_raw` est validé comme
+entier 0–4095 nullable et conservé brut (projeté en colonne ou dans `raw_json`
+selon la migration de persistance) ; aucune conversion en concentration n'est
+effectuée (ADR-0017).
 
 ## Risques et questions ouvertes
 

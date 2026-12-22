@@ -1,6 +1,7 @@
 # MOD-4 — Stockage et modèle de données
 
-**Capacités :** CAP-03 · **Incrément :** I0 · **ADR :** 0002, 0008, 0011
+**Capacités :** CAP-03 · **Incrément :** I0 (phase P6 de l'ordre révisé) ·
+**ADR :** 0002, 0008, 0011, 0017
 
 ## But
 
@@ -25,7 +26,7 @@ responsabilités :
 | Table | Rôle | Volume attendu |
 |---|---|---|
 | `stations` | référentiel (id, position, altitude, fuseau) | 1–5 |
-| `observations` | mesures normalisées | ~1 500/jour |
+| `observations` | mesures normalisées (dont `gas_adc_raw` nullable après migration) | ~1 500/jour |
 | `external_forecasts` | runs Open-Meteo horaires | ~48 × 48/jour |
 | `local_forecasts` | sorties du modèle | ~3 × 3 × 24/jour |
 | `alerts` | alertes et leur état | quelques/jour |
@@ -67,6 +68,11 @@ responsabilités :
 8. **Registry ML explicite** : `model_versions` porte `model_family`,
    `train_src`, `eval_src`, les périodes et les métriques. Sans ces champs, la
    provenance d'un modèle serait invérifiable (ADR-0008, ADR-0006).
+9. **`gas_adc_raw` nullable (ADR-0017)** : code ADC brut 0–4095 du MQ-135,
+   jamais une concentration ; la migration SQLite additive de cette colonne
+   est à appliquer avec T-008 (le schéma T-002 implémenté avant ADR-0017 ne la
+   contient pas encore). En attendant, la valeur brute reste aussi dans
+   `raw_json`.
 
 ## Critères d'acceptation
 

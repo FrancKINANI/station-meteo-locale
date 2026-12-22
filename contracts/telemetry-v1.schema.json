@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://station-meteo-locale/contracts/telemetry-v1.json",
   "title": "Télémétrie station météo v1",
-  "description": "Message publié par l'ESP32 sur meteo/{station_id}/measurements. Identité d'un message : (station_id, boot_id, seq) — ADR-0014. Extensions optionnelles additives documentées par ADR-0015 ; aucune propriété inconnue n'est interprétée sans sémantique explicite. Aucun champ de mesure de gaz n'est défini avant identification du capteur et documentation de son unité et de sa sémantique.",
+  "description": "Message publié par l'ESP32 sur meteo/{station_id}/measurements. Identité d'un message : (station_id, boot_id, seq) — ADR-0014. Extensions optionnelles additives documentées par ADR-0015 et ADR-0017 ; aucune propriété inconnue n'est interprétée sans sémantique explicite. Le canal gaz MQ-135 est exposé uniquement en code ADC brut optionnel (gas_adc_raw), sans concentration ni unité, après vérification électrique du module et du diviseur TP3.",
   "type": "object",
   "required": ["schema_version", "station_id", "boot_id", "seq", "ts_utc", "src", "measurements"],
   "additionalProperties": false,
@@ -38,7 +38,7 @@
     "fw": { "type": "string", "maxLength": 20 },
     "measurements": {
       "type": "object",
-      "description": "Les mesures absentes restent nulles ou omises. La pression locale, le gaz non identifié et les lux non calibrés ne doivent pas être fabriqués.",
+      "description": "Les mesures absentes restent nulles ou omises. La pression locale, les concentrations de gaz non calibrées et les lux non calibrés ne doivent pas être fabriqués.",
       "additionalProperties": true,
       "properties": {
         "temperature_c": { "type": ["number", "null"], "minimum": -40, "maximum": 60 },
@@ -81,6 +81,12 @@
           "minimum": 0,
           "maximum": 4095,
           "description": "Code brut ADC 12 bits de AO du MH-RD. Indique la réponse électrique de la plaque selon son état, la polarité et le montage ; ne représente jamais des millimètres ni une intensité de pluie."
+        },
+        "gas_adc_raw": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 4095,
+          "description": "Code brut ADC 12 bits du canal AO du module de gaz MQ-135 via le diviseur de tension TP3, sur GPIO34 (ADR-0017). Dépend du module, de son alimentation, du diviseur et des réglages ADC ; ce n'est ni une concentration (ppm), ni un indice de qualité d'air. Rester null/absent tant que l'identité physique, l'alimentation, la tension AO et le montage ne sont pas vérifiés et validés."
         }
       }
     },
@@ -106,9 +112,13 @@
             "dht11": { "type": "string", "enum": ["ok", "error", "disabled"] },
             "mh_rd": { "type": "string", "enum": ["ok", "error", "disabled"] },
             "ldr": { "type": "string", "enum": ["ok", "error", "disabled"] },
-            "gas": { "type": "string", "enum": ["pending_identification", "disabled", "error", "ok"] }
+            "gas": {
+              "type": "string",
+              "enum": ["pending_identification", "disabled", "error", "ok"],
+              "description": "Diagnostic du module gaz MQ-135 ; pending_identification tant que l'identité physique, l'alimentation et le diviseur TP3 ne sont pas vérifiés ; ok autorise seulement la publication de gas_adc_raw (code brut sans unité)."
+            }
           },
-          "description": "Diagnostic par capteur ; gas reste pending_identification jusqu'à caractérisation et intégration documentées."
+          "description": "Diagnostic par capteur ; gas reste pending_identification ou disabled jusqu'à caractérisation et intégration documentées."
         }
       }
     }

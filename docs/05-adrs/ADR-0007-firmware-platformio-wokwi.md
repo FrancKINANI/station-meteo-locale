@@ -1,6 +1,7 @@
 # ADR-0007 — PlatformIO + Wokwi, mode SIM_MODE compilé
 
-**Statut :** Accepté · **Date :** 2026-12-10 · **Drivers :** QA-7
+**Statut :** Accepté · **Date :** 2026-12-10 · **Drivers :** QA-7 (contexte
+historique : inventaire complété par ADR-0015/0016/0017)
 
 ## Contexte
 

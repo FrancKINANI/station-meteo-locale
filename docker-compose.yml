@@ -14,5 +14,7 @@ services:
 volumes:
   mosquitto-data:
 
-# NOTE v1 : SQLite, API et dashboard tournent sur l'hôte (ADR-0002, ADR-0003).
-# Une gateway Raspberry Pi n'a besoin que de ce service + le worker d'ingestion.
+# NOTE v1 : SQLite, API et dashboard tournent sur l'hôte (poste portable Linux,
+# ADR-0002, ADR-0003, ADR-0016). Le broker reste authentifié/ACL et limité au
+# réseau local (routeur Wi-Fi partagé ou hotspot du poste) ; aucune exposition
+# publique. Le Raspberry Pi 5 est une cible future optionnelle différée.

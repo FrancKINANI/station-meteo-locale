@@ -1,13 +1,17 @@
 # MOD-6 — Frontend web natif
 
 **Capacités :** CAP-04 · **Incrément :** I1 (coquille + 2 vues), I3
-(comparaison), I4c (modèles), I5 (alertes/santé) · **ADR :** 0013, 0008, 0009
+(comparaison), I4c (modèles), I5 (alertes/santé) ; phases révisées P8 et P9 ·
+**ADR :** 0013, 0008, 0009, 0016
 
 ## But
 
 Rendre l'état du site lisible en un coup d'œil : valeurs actuelles, tendances,
 comparaison avec la météo régionale, prévision locale, alertes, santé — sans
-jamais masquer la provenance ni l'âge des données.
+jamais masquer la provenance ni l'âge des données. Le dashboard est servi
+localement par FastAPI sur le poste portable Linux et reste utilisable sans
+Internet ; seules les vues Open-Meteo et la notification Telegram dépendent
+d'Internet (ADR-0016) et affichent leur indisponibilité sans bloquer le reste.
 
 ## Périmètre
 
@@ -50,8 +54,8 @@ frontend/
 | Cartes température / HR | `/api/v1/observations/latest` | DHT11, résolution et provenance affichées dans l'aide contextuelle |
 | Pression | `/api/v1/observations/latest` | actuellement indisponible, afficher « capteur absent » ; aucune valeur issue d'Open-Meteo en carte observation locale |
 | Lumière | `/api/v1/observations/latest` | afficher ADC brut ou indice relatif clairement nommé ; `lux` uniquement après calibration photométrique |
-| État MH-RD | `rain_detected`, `rain_plate_adc` | « eau détectée sur la plaque » / « aucune détection » ; ne jamais afficher mm |
-| Gaz | diagnostic qualité | afficher « référence à identifier » et aucune valeur ni unité |
+| État MH-RD | `rain_detected`, `rain_plate_adc` | « eau détectée sur la plaque » / « aucune détection » ; afficher la polarité/seuil comme à vérifier si non qualifiés ; ne jamais afficher mm |
+| Gaz MQ-135 | `gas_adc_raw`, `sensor_health.gas` | si `pending_identification`/`disabled` : « référence à identifier » sans valeur ; sinon afficher uniquement le code ADC brut « gaz (ADC brut, non calibré) », jamais ppm, indice ou seuil |
 | Fraîcheur | `age_s` | vert < 120 s, orange < 600 s, rouge + « hors ligne » au-delà |
 | Tendance 3 h | `/api/v1/observations?agg=5m` | flèche + delta chiffré, ou « tendance indisponible » |
 | Sparklines 6 h | idem | une par grandeur, axe en heure locale |
@@ -66,7 +70,12 @@ frontend/
   événements (barres), pas en courbe continue (une détection n'est pas une
   intensité).
 - Superposition mesure ↔ Open-Meteo via `/api/v1/comparison`, avec le **biais
-  affiché en chiffre** et l'âge de la prévision.
+  affiché en chiffre** et l'âge de la prévision ; si Internet/Open-Meteo est
+  indisponible, afficher la dernière prévision avec son âge ou « comparaison
+  externe indisponible (hors ligne) », sans erreur de page.
+- Gaz : courbe/tableau du seul `gas_adc_raw` en code ADC brut clairement
+  étiqueté non calibré, uniquement s'il est présent ; aucune conversion en
+  concentration.
 - Tableau : min, max, moyenne, couverture, nombre de trous.
 - Export CSV de la sélection courante (généré côté client depuis le JSON, pas
   une route serveur supplémentaire).
@@ -109,6 +118,7 @@ pas de client générique « magic », pour garder les routes visibles à l'écr
 | Partiel | certaines grandeurs `null` | « — » par grandeur, pas de page d'erreur |
 | API injoignable | réseau / 5xx | bandeau, dernière valeur avec horodatage |
 | Hors ligne station | `age_s` > 600 | badge rouge, dernière valeur conservée |
+| Cœur hors ligne / Internet absent | échec Open-Meteo ou Telegram | les vues locales (temps réel, historique, alertes persistées, santé) restent fonctionnelles ; les intégrations externes affichent dernière valeur + âge ou indisponibilité |
 | Erreur de configuration | CORS refusé (mode 8080) | message dédié renvoyant à la doc |
 
 ## Graphiques (SVG natif)
@@ -175,7 +185,11 @@ Scénario: provenance explicite
   systématique des champs périmés.
 - Le SVG maison n'offrira pas le zoom/pan : si la démonstration l'exige, la
   réponse est une plage API plus fine, pas une bibliothèque.
+- Aucune ressource CDN externe n'est chargée : polices, styles, scripts et
+  graphiques sont servis localement pour que le dashboard fonctionne sans
+  Internet.
 - L'accès depuis un autre appareil du réseau n'est pas authentifié (réseau de
-  confiance, ADR-0009) : à annoncer, pas à masquer.
+  confiance, ADR-0009) : à annoncer, pas à masquer, et ne jamais exposer l'API
+  hors du réseau local/hotspot.
 - `fetch` vers `:8080` sans `CORS_ORIGINS` échoue avec un message navigateur peu
   clair : le README doit documenter ce cas en premier.

@@ -1,8 +1,11 @@
-.PHONY: help setup up down passwd db ingest api frontend-dev sim test test-js lint backup clean
+.PHONY: help setup up down passwd db ingest api frontend-dev sim test test-js lint backup clean sensors-build sensors-upload sensors-monitor sensors-run
 
 SIM_SCENARIO ?= rain_front
 SIM_SEED ?= 42
 SIM_CSV := data/sim/$(SIM_SCENARIO)_$(SIM_SEED).csv
+SENSOR_PROJECT := firmware/test-capteurs
+SERIAL_BAUD ?= 115200
+PIO ?= uv tool run --from platformio pio
 
 help:
 	@echo "setup   uv sync + .env depuis .env.example"
@@ -18,6 +21,10 @@ help:
 	@echo "clean   supprime base, données simulées et caches"
 	@echo "test    pytest"
 	@echo "lint    ruff check + format"
+	@echo "sensors-build    compile le test capteurs (PlatformIO)"
+	@echo "sensors-upload   compile + téléverse sur l'ESP32 (PORT=/dev/ttyUSB0)"
+	@echo "sensors-monitor  moniteur série 115200 + log data/esp32-sensor-output.log"
+	@echo "sensors-run      téléverse puis ouvre le moniteur"
 
 setup:
 	uv sync --extra dev
@@ -83,3 +90,17 @@ test:
 
 lint:
 	uv run ruff check . && uv run ruff format --check .
+
+sensors-build:
+	$(PIO) run --project-dir $(SENSOR_PROJECT)
+
+sensors-upload:
+	$(PIO) run --project-dir $(SENSOR_PROJECT) --target upload $(if $(PORT),--upload-port $(PORT))
+
+sensors-monitor:
+	@mkdir -p data
+	$(PIO) device monitor --project-dir $(SENSOR_PROJECT) --baud $(SERIAL_BAUD) $(if $(PORT),--port $(PORT)) 2>&1 | tee -a data/esp32-sensor-output.log
+
+sensors-run:
+	@$(MAKE) --no-print-directory sensors-upload
+	@$(MAKE) --no-print-directory sensors-monitor

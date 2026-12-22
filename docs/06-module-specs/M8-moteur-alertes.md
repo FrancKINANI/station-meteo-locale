@@ -1,11 +1,15 @@
 # MOD-8 — Moteur d'alertes
 
-**Capacités :** CAP-07, CAP-11 · **Incrément :** I5 · **ADR :** 0010
+**Capacités :** CAP-07, CAP-11 · **Incrément :** I5 ; phase révisée P9 ·
+**ADR :** 0010, 0016, 0017
 
 ## But
 
 Transformer des observations et des prévisions en **un petit nombre d'alertes
-justifiées**, sans harceler l'utilisateur ni rater un événement.
+justifiées**, sans harceler l'utilisateur ni rater un événement. Le moteur
+tourne sur le poste portable Linux local ; les alertes sont persistées et
+visibles dans l'interface locale même sans Internet (ADR-0016). La notification
+Telegram est optionnelle et dépendante d'Internet.
 
 ## Périmètre
 
@@ -23,11 +27,11 @@ parenthèses.
 
 | Type | Condition | Sévérité | Notes |
 |---|---|---|---|
-| `rain_imminent` | `rain_detected` (5 dernières min) **et** ΔP3h ≤ −0,5 hPa — uniquement si pression locale disponible | warning | pluie déjà là, tendance confirmée |
+| `rain_imminent` | `rain_detected` (5 dernières min) **et** ΔP3h ≤ −0,5 hPa — uniquement si pression locale disponible | warning | eau déjà détectée sur la plaque, tendance confirmée |
 | `rain_probable` | ΔP3h ≤ −1,5 hPa (−1,0 relâchement) **et** HR ≥ 85 % (80 %) **et** (T−Td) ≤ 2 °C (3 °C) — uniquement si pression locale disponible | warning | préventif, libellé « risque » |
 | `heavy_rain` | cumul estimé > 2 mm/h — **uniquement** si un pluviomètre calibré fournit `rain_mm` ; sinon règle désactivée | critical | si capteur analogique non calibré, ne pas l'activer |
 | `sensor_fault` | aucune mesure valide depuis 15 min, ou `sensor_status=error` | info | couvre aussi l'arrêt de la station |
-| `external_rain` | probabilité Open-Meteo ≥ 60 % dans 3 h | info (affichage) | jamais notifié seul |
+| `external_rain` | probabilité Open-Meteo ≥ 60 % dans 3 h | info (affichage) | jamais notifié seul ; optionnel, dépendant d'Internet |
 
 Hystérésis : la valeur entre parenthèses est le seuil de relâchement (la
 condition doit devenir franchement fausse pour s'éteindre).
@@ -35,12 +39,15 @@ condition doit devenir franchement fausse pour s'éteindre).
 **Sémantique des signaux de pluie** (à ne pas confondre) :
 
 **État de l'inventaire :** aucun baromètre local n'est identifié. En
-conséquence, `rain_imminent` combinant MH-RD et ΔP, `rain_probable` et
-`heavy_rain` sont inactives sur les observations `real` de la configuration
-actuelle. `rain_detected` peut uniquement déclencher un événement informatif
-« eau détectée sur la plaque » après vérification de la polarité et du seuil du
-MH-RD. Les règles complètes restent conçues pour une configuration future
-équipée ; elles ne sont pas déclarées implémentées.
+conséquence, `rain_imminent` combinant le module de pluie et ΔP,
+`rain_probable` et `heavy_rain` sont inactives sur les observations `real` de
+la configuration actuelle. `rain_detected` peut uniquement déclencher un
+événement informatif « eau détectée sur la plaque » après vérification de la
+polarité et du seuil du module de pluie. Les règles complètes restent conçues
+pour une configuration future équipée ; elles ne sont pas déclarées
+implémentées. Le MQ-135 ne fournit au mieux qu'un `gas_adc_raw` brut non
+calibré : aucune règle d'alerte de qualité d'air ou de seuil gaz n'est définie
+(ADR-0017).
 
 | Signal | Signification | Usage autorisé |
 |---|---|---|
@@ -78,7 +85,7 @@ OK ─────────────────────────�
 | Entrée | `observations` (fenêtre 6 h) | moyennes, deltas calculés par le moteur |
 | Entrée | `local_forecasts` (probabilité pluie) | utilisée comme corroboration |
 | Sortie | table `alerts` | création/transition |
-| Sortie | Telegram `sendMessage` | texte court + justification + lien vers l'interface |
+| Sortie | Telegram `sendMessage` | optionnel, dépendant d'Internet ; texte court + justification + lien vers l'interface locale ; échec sans impact sur l'alerte persistée |
 | Sortie | logs | une ligne par évaluation de règle en cas de changement d'état |
 | API | `GET /alerts`, `POST /alerts/{id}/ack` | lecture + acquittement |
 
@@ -94,7 +101,7 @@ Tendance : pression -2,1 hPa / 3 h · HR 91 % · T-Td 1,4 °C
 
 | Cas | Réaction |
 |---|---|
-| Telegram indisponible | alerte persistée, `notify_status=failed`, retry 3× ; visible dans l'interface quoi qu'il arrive |
+| Telegram indisponible / Internet absent | alerte persistée, `notify_status=failed` ou `notify_status=disabled`, retry borné si configuré ; visible dans l'interface locale quoi qu'il arrive |
 | Données manquantes | règles neutralisées sauf `sensor_fault` (c'est son rôle) |
 | Prévision locale absente | règles purement physiques appliquées ; pas de blocage |
 | Redémarrage pendant PENDING | l'état repart de zéro (acceptable) ou est restauré si persisté — test dédié |
@@ -143,5 +150,7 @@ Scénario: acquittement
   les données réelles du scénario `rain_front`.
 - `rain_mm` issue d'un capteur à bascule n'est pas une intensité fiable : ne
   pas construire `heavy_rain` dessus sans calibration (CAP-11).
+- Les règles `rain_imminent` et `rain_probable` restent bloquées tant qu'aucun
+  baromètre local n'est installé ; ne pas les simuler en `real`.
 - Le libellé doit distinguer « pluie détectée » et « risque de pluie » : une
   alerte qui ment sur son niveau détruit la confiance plus qu'elle n'aide.
