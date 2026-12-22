@@ -138,7 +138,7 @@ du dépôt :
 ```bash
 make sensors-build              # compile seulement
 make sensors-upload             # compile + téléverse (port auto-détecté)
-make sensors-monitor            # moniteur 115200 + log data/esp32-sensor-output.log
+make sensors-monitor            # moniteur 115200 + un nouveau log data/logs/esp32-<horodatage>.log
 make sensors-run                # téléverse puis ouvre le moniteur
 ```
 
@@ -156,8 +156,9 @@ Si l'accès au port est refusé, accorder temporairement les droits à l'utilisa
 sudo setfacl -m u:"$USER":rw /dev/ttyUSB0
 ```
 
-`Ctrl+C` arrête le moniteur. Les mesures s'ajoutent à la fin de
-`data/esp32-sensor-output.log` (ignoré par Git). Le premier lancement télécharge
+`Ctrl+C` arrête le moniteur. Chaque exécution crée un nouveau fichier
+`data/logs/esp32-<AAAA-MM-JJ-HHMMSS>.log` (dossier ignoré par Git ; le chemin
+est affiché au démarrage). Le premier lancement télécharge
 PlatformIO, la plateforme ESP32 et la bibliothèque DHT dans `~/.platformio` et
 le cache uv. Vérifier le câblage et les limites électriques 3,3 V avant de
 connecter les capteurs ; ce test affiche les valeurs ADC brutes, pas des

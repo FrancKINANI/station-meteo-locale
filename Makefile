@@ -23,7 +23,7 @@ help:
 	@echo "lint    ruff check + format"
 	@echo "sensors-build    compile le test capteurs (PlatformIO)"
 	@echo "sensors-upload   compile + téléverse sur l'ESP32 (PORT=/dev/ttyUSB0)"
-	@echo "sensors-monitor  moniteur série 115200 + log data/esp32-sensor-output.log"
+	@echo "sensors-monitor  moniteur série 115200 + nouveau log par exécution"
 	@echo "sensors-run      téléverse puis ouvre le moniteur"
 
 setup:
@@ -98,8 +98,10 @@ sensors-upload:
 	$(PIO) run --project-dir $(SENSOR_PROJECT) --target upload $(if $(PORT),--upload-port $(PORT))
 
 sensors-monitor:
-	@mkdir -p data
-	script -q -e -f -a -c '$(PIO) device monitor --project-dir $(SENSOR_PROJECT) --baud $(SERIAL_BAUD) $(if $(PORT),--port $(PORT))' data/esp32-sensor-output.log
+	@mkdir -p data/logs; \
+	log="data/logs/esp32-$$(date +%Y%m%d-%H%M%S).log"; \
+	echo "Log série : $$log"; \
+	script -q -e -f -c '$(PIO) device monitor --project-dir $(SENSOR_PROJECT) --baud $(SERIAL_BAUD) $(if $(PORT),--port $(PORT))' "$$log"
 
 sensors-run:
 	@$(MAKE) --no-print-directory sensors-upload

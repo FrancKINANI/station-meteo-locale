@@ -129,7 +129,8 @@ make sensors-run                     # téléverse puis moniteur
 make sensors-run PORT=/dev/ttyUSB0   # port explicite si besoin
 ```
 
-La sortie du moniteur s'ajoute à `data/esp32-sensor-output.log` (ignoré par
+La sortie du moniteur est enregistrée dans un nouveau fichier
+`data/logs/esp32-<horodatage>.log` à chaque exécution (dossier ignoré par
 Git). Ces commandes servent à recueillir les mesures de T-036 ; elles ne
 remplacent ni T-035 (vérification électrique) ni la consignation des résultats
 dans cet audit.
